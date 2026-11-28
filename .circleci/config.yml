@@ -9,6 +9,9 @@ jobs:
       name: win/default
       size: medium
     steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "SHA256:U6nSHxdx3SFTFFyjrU9J59i6rdtxnxLmlfVAsDKh35I"
       - checkout
       - run:
           name: Build Windows installer
@@ -18,10 +21,10 @@ jobs:
 
             if (!(Get-Command rustup -ErrorAction SilentlyContinue)) {
               Invoke-WebRequest "https://win.rustup.rs/x86_64" -OutFile "rustup-init.exe"
-              .\rustup-init.exe -y --default-toolchain stable --default-host x86_64-pc-windows-msvc
+              .\\rustup-init.exe -y --default-toolchain stable --default-host x86_64-pc-windows-msvc
             }
 
-            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            $env:PATH = "$env:USERPROFILE\\.cargo\\bin;$env:PATH"
             rustup default stable
             rustup target add x86_64-pc-windows-msvc
 
@@ -30,16 +33,16 @@ jobs:
             cargo build --release --locked --target x86_64-pc-windows-msvc
             if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
 
-            $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue
-            if (!$iscc) { $iscc = Get-ChildItem "C:\Program Files\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue }
+            $iscc = Get-ChildItem "C:\\Program Files (x86)\\Inno Setup\\ISCC.exe" -ErrorAction SilentlyContinue
+            if (!$iscc) { $iscc = Get-ChildItem "C:\\Program Files\\Inno Setup\\ISCC.exe" -ErrorAction SilentlyContinue }
             if (!$iscc) { throw "Inno Setup compiler not found" }
 
             New-Item -ItemType Directory -Force -Path dist | Out-Null
             $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
-            & $iscc.FullName "/DAppVersion=$version" installer\windows\zyro-client.iss
+            & $iscc.FullName "/DAppVersion=$version" installer\\windows\\zyro-client.iss
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
-            if (!(Test-Path "dist\Zyro-Client-Windows-x64-Setup.exe")) {
+            if (!(Test-Path "dist\\Zyro-Client-Windows-x64-Setup.exe")) {
               throw "Expected Windows installer was not created"
             }
       - store_artifacts:
