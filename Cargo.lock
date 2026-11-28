@@ -3044,7 +3044,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustlauncher"
+name = "zyro-client"
 version = "0.3.0-alpha.4"
 dependencies = [
  "anyhow",

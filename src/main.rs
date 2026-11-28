@@ -1,4 +1,4 @@
-//! RustLauncher — a Minecraft launcher rewritten in Rust.
+//! Zyro Client — a Minecraft launcher written in Rust.
 //!
 //! Successor of the Java/JavaFX PowerLaunch: the same launch pipeline
 //! (version discovery, offline auth, classpath assembly, JVM arg handling)
@@ -74,7 +74,7 @@ fn cmd_gui() -> Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "RustLauncher",
+        "Zyro Client",
         native_options,
         Box::new(|cc| Ok(Box::new(gui::App::new(cc)))),
     )
@@ -202,7 +202,7 @@ fn cmd_launch(
     all_logs: bool,
     dry_run: bool,
 ) -> Result<()> {
-    println!("=== RustLauncher ===");
+    println!("=== Zyro Client ===");
     println!();
 
     // The CLI never guesses the game directory: without --game-dir there is

@@ -1,8 +1,8 @@
 ﻿[package]
-name = "rustlauncher"
+name = "zyro-client"
 version = "0.3.0-alpha.4"
 edition = "2021"
-description = "RustLauncher - a fast Minecraft launcher with GUI, rewritten in Rust (successor of the Java PowerLaunch)"
+description = "Zyro Client - a native Minecraft launcher"
 license = "AGPL-3.0"
 authors = ["rizer01"]
 
