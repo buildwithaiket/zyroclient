@@ -55,9 +55,25 @@ impl eframe::App for App {
 
         egui::SidePanel::left("nav").show(ctx, |ui| {
             let lang = self.settings.language;
-            ui.add_space(8.0);
-            ui.heading("Zyro Client");
-            ui.add_space(8.0);
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Z")
+                        .size(34.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(0, 190, 255)),
+                );
+                ui.vertical(|ui| {
+                    ui.label(egui::RichText::new("ZYRO").size(21.0).strong());
+                    ui.label(
+                        egui::RichText::new("C L I E N T")
+                            .size(9.0)
+                            .strong()
+                            .color(egui::Color32::from_rgb(0, 174, 235)),
+                    );
+                });
+            });
+            ui.add_space(10.0);
             for (screen, label) in [
                 (
                     Screen::General,
