@@ -1,8 +1,6 @@
-# RustLauncher
+# Zyro Client
 
 A fast, native Minecraft launcher written in Rust.
-
-![Latest release](https://img.shields.io/github/v/release/0softwaredevelopment0/RustLauncher)
 
 ## Features
 
@@ -113,33 +111,33 @@ src/
 cargo build --release
 ```
 
-The binary lands in `target/release/rustlauncher(.exe)`.
+The binary lands in `target/release/zyro-client(.exe)`.
 
 ## Usage
 
 Run without arguments to open the GUI:
 
 ```
-rustlauncher
+zyro-client
 ```
 
 Scriptable CLI:
 
 ```
-rustlauncher versions [--game-dir <dir>]
-rustlauncher launch --version <name> --username <nick> [--server host[:port]]
+zyro-client versions [--game-dir <dir>]
+zyro-client launch --version <name> --username <nick> [--server host[:port]]
                     [--game-dir <dir>] [--jvm-args "..."] [--dry-run]
 ```
 
 Settings/accounts/servers/profiles/skins/instances/logs live in the launcher
 home (`RUSTLAUNCHER_HOME` overrides it; otherwise the OS data directory +
-`RustLauncher`). The default game directory is `%APPDATA%\.rustlauncher`
-(Windows) or `~/.rustlauncher`; override it in Settings, `--game-dir`, or by
+`RustLauncher`). The default game directory is `%APPDATA%\.zyro-client`
+(Windows) or `~/.zyro-client`; override it in Settings, `--game-dir`, or by
 creating an instance with its own directory.
 
 ## Design highlights
 
-| Area                | How RustLauncher does it                         |
+| Area                | How Zyro Client does it                         |
 |---------------------|--------------------------------------------------|
 | Interface           | egui GUI in a small native binary                |
 | Storage             | typed JSON files (config/accounts/…)             |
@@ -152,6 +150,3 @@ creating an instance with its own directory.
 | Mods                | Modrinth search, pages and installs              |
 | Offline accounts    | vanilla-compatible UUIDs, Argon2id password DB   |
 
-## License
-
-AGPL-3.0

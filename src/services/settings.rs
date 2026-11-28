@@ -12,7 +12,7 @@ use crate::util::home;
 use crate::game::jvm;
 use crate::lang::Language;
 
-/// What the console captures: launcher's own `[RustLauncher] …` lines and
+/// What the console captures: launcher's own `[Zyro Client] …` lines and
 /// game output are filtered by the SAME markers, and a rejected line is
 /// never stored — this is a logging mode, not a display filter (the log
 /// FILES have their own independent `FileLogMode`).
@@ -52,7 +52,7 @@ impl ConsoleMode {
     }
 
     /// Whether a line should be logged under this mode. The same marker
-    /// filter applies to every line — the launcher's own `[RustLauncher] …`
+    /// filter applies to every line — the launcher's own `[Zyro Client] …`
     /// and `[ERROR …]` lines do not bypass it (under `Nothing` nothing is
     /// logged at all).
     pub fn allows(&self, line: &str) -> bool {
@@ -122,10 +122,10 @@ impl FileLogMode {
     }
 
     /// Whether a log line belongs in the file under this mode. Launcher's own
-    /// metadata lines (`[RustLauncher] …`) always pass — they are not game
+    /// metadata lines (`[Zyro Client] …`) always pass — they are not game
     /// output, they are the file's context.
     pub fn allows(&self, line: &str) -> bool {
-        if line.starts_with("[RustLauncher]") {
+        if line.starts_with("[Zyro Client]") {
             return true;
         }
         match self {
@@ -474,7 +474,7 @@ impl Settings {
                     }
                     Err(e) => {
                         eprintln!(
-                            "[RustLauncher] corrupt {} ({e}); using defaults",
+                            "[Zyro Client] corrupt {} ({e}); using defaults",
                             path.display()
                         );
                         Settings::default()
@@ -666,8 +666,8 @@ mod tests {
         let plain = "Rendering world chunk 42";
         // The launcher's own lines obey the mode like everything else —
         // these exact shapes used to bypass the Nothing mode.
-        let launcher_meta = "[RustLauncher] Launching fabric-loader-0.19.5-26.3 with java.exe";
-        let launcher_progress = "[RustLauncher] libraries 121/121";
+        let launcher_meta = "[Zyro Client] Launching fabric-loader-0.19.5-26.3 with java.exe";
+        let launcher_progress = "[Zyro Client] libraries 121/121";
         let launcher_error = "[ERROR GAME-EXIT] Vanilla Perfected 26.3 exited with code -8";
         assert!(ConsoleMode::All.allows(err));
         assert!(ConsoleMode::All.allows(plain));
@@ -702,7 +702,7 @@ mod tests {
         let err = "java.lang.RuntimeException: boom";
         let warn = "[12:00] WARN: low disk space";
         let plain = "Rendering world chunk 42";
-        let meta = "[RustLauncher] Launching 1.21";
+        let meta = "[Zyro Client] Launching 1.21";
         assert!(FileLogMode::All.allows(err));
         assert!(FileLogMode::All.allows(plain));
         assert!(!FileLogMode::Nothing.allows(err));

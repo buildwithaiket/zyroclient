@@ -13,7 +13,7 @@ pub fn agent() -> ureq::Agent {
         .timeout_connect(Duration::from_secs(10))
         .timeout(Duration::from_secs(60))
         // Always mirrors Cargo.toml — no hardcoded version to drift.
-        .user_agent(concat!("RustLauncher/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("ZyroClient/", env!("CARGO_PKG_VERSION")))
         .build()
 }
 
