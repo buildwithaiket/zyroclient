@@ -71,8 +71,8 @@ workflows:
       - windows-installer:
           filters:
             branches:
-              only: rebrand/phase-1-zyro-identity
+              only: main
       - linux-packages:
           filters:
             branches:
-              only: rebrand/phase-1-zyro-identity
+              only: main
