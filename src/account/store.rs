@@ -52,7 +52,7 @@ impl AccountStore {
     pub fn load(home_dir: &Path) -> AccountStore {
         let path = db::db_path(home_dir);
         let store = Self::load_from(&path).unwrap_or_else(|e| {
-            eprintln!("[RustLauncher] account database error: {e:#}");
+            eprintln!("[Zyro Client] account database error: {e:#}");
             AccountStore::default()
         });
         AccountStore {
