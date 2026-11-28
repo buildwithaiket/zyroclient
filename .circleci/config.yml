@@ -1,0 +1,78 @@
+version: 2.1
+
+orbs:
+  win: circleci/windows@5.0
+
+jobs:
+  windows-installer:
+    executor:
+      name: win/default
+      size: medium
+    steps:
+      - checkout
+      - run:
+          name: Build Windows installer
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = "Stop"
+
+            if (!(Get-Command rustup -ErrorAction SilentlyContinue)) {
+              Invoke-WebRequest "https://win.rustup.rs/x86_64" -OutFile "rustup-init.exe"
+              .\rustup-init.exe -y --default-toolchain stable --default-host x86_64-pc-windows-msvc
+            }
+
+            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            rustup default stable
+            rustup target add x86_64-pc-windows-msvc
+
+            choco install innosetup --yes --no-progress
+
+            cargo build --release --locked --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
+
+            $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue
+            if (!$iscc) { $iscc = Get-ChildItem "C:\Program Files\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue }
+            if (!$iscc) { throw "Inno Setup compiler not found" }
+
+            New-Item -ItemType Directory -Force -Path dist | Out-Null
+            $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+            & $iscc.FullName "/DAppVersion=$version" installer\windows\zyro-client.iss
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+            if (!(Test-Path "dist\Zyro-Client-Windows-x64-Setup.exe")) {
+              throw "Expected Windows installer was not created"
+            }
+      - store_artifacts:
+          path: dist
+          destination: windows-installer
+
+  linux-packages:
+    docker:
+      - image: rust:1-bookworm
+    steps:
+      - checkout
+      - run:
+          name: Install Linux packaging dependencies
+          command: |
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libxkbcommon-dev libwayland-dev libegl1-mesa-dev libgl1-mesa-dev zstd
+      - run:
+          name: Build Linux packages
+          command: |
+            cargo build --release --locked
+            bash packaging/linux/build-packages.sh
+      - store_artifacts:
+          path: dist
+          destination: linux-packages
+
+workflows:
+  zyro-internal-builds:
+    jobs:
+      - windows-installer:
+          filters:
+            branches:
+              only: rebrand/phase-1-zyro-identity
+      - linux-packages:
+          filters:
+            branches:
+              only: rebrand/phase-1-zyro-identity
