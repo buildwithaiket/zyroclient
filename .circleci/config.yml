@@ -90,8 +90,8 @@ jobs:
             cat > .git-askpass.sh <<'ASKPASS'
             #!/bin/sh
             case "$1" in
-              *Username*) printf '%s\\n' "$GITLAB_USERNAME" ;;
-              *) printf '%s\\n' "$GITLAB_TOKEN" ;;
+              *Username*) printf '%s\n' "$GITLAB_USERNAME" ;;
+              *) printf '%s\n' "$GITLAB_TOKEN" ;;
             esac
             ASKPASS
             chmod 700 .git-askpass.sh
