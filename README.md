@@ -131,8 +131,8 @@ zyro-client launch --version <name> --username <nick> [--server host[:port]]
 
 Settings/accounts/servers/profiles/skins/instances/logs live in the launcher
 home (`RUSTLAUNCHER_HOME` overrides it; otherwise the OS data directory +
-`RustLauncher`). The default game directory is `%APPDATA%\.zyro-client`
-(Windows) or `~/.zyro-client`; override it in Settings, `--game-dir`, or by
+`RustLauncher` for backward compatibility. The default game directory is `%APPDATA%\.rustlauncher`
+(Windows) or `~/.rustlauncher`; override it in Settings, `--game-dir`, or by
 creating an instance with its own directory.
 
 ## Design highlights

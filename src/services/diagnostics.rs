@@ -434,7 +434,7 @@ mod tests {
         let r = platform_check(Language::English);
         assert!(r.ok);
         assert!(r.detail.contains(std::env::consts::OS), "{}", r.detail);
-        assert!(r.detail.contains("RustLauncher"), "{}", r.detail);
+        assert!(r.detail.contains("Zyro Client"), "{}", r.detail);
     }
 
     #[test]
