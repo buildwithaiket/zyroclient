@@ -25,7 +25,7 @@ impl App {
                 ));
                 self.launcher_log = Some(log);
             }
-            Err(e) => eprintln!("[RustLauncher] launcher log failed: {e:#}"),
+            Err(e) => eprintln!("[Zyro Client] launcher log failed: {e:#}"),
         }
     }
 

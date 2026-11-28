@@ -243,14 +243,14 @@ impl App {
             {
                 Ok(_) => {
                     self.log_console(format!(
-                        "[RustLauncher] {}",
+                        "[Zyro Client] {}",
                         tr_fmt(lang, "Stop requested (PID {0})", &[&pid.to_string()])
                     ));
                     self.notify_info(tr(lang, "Stopping game…"));
                 }
                 Err(e) => {
                     self.log_console(format!(
-                        "[RustLauncher] {}",
+                        "[Zyro Client] {}",
                         tr_fmt(lang, "Stop failed: {0}", &[&e.to_string()])
                     ));
                     self.notify_error("STOP", format!("{e:#}"));
@@ -258,7 +258,7 @@ impl App {
             }
         } else {
             self.log_console(format!(
-                "[RustLauncher] {}",
+                "[Zyro Client] {}",
                 tr(lang, "Stop: no running game process")
             ));
         }
@@ -400,7 +400,7 @@ impl App {
         let lang = self.settings.language;
         if let Some(pid) = pid {
             self.log_console(format!(
-                "[RustLauncher] {}",
+                "[Zyro Client] {}",
                 tr_fmt(
                     lang,
                     "Kill: terminating PID {0} and its child processes",
@@ -414,14 +414,14 @@ impl App {
                 Ok(out) => {
                     if out.status.success() {
                         self.log_console(format!(
-                            "[RustLauncher] {}",
+                            "[Zyro Client] {}",
                             tr(lang, "Game process tree terminated")
                         ));
                         self.notify_info(tr(lang, "Game killed"));
                     } else {
                         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
                         self.log_console(format!(
-                            "[RustLauncher] {}",
+                            "[Zyro Client] {}",
                             tr_fmt(lang, "taskkill failed: {0}", &[&stderr])
                         ));
                         self.notify_error("KILL", stderr);
@@ -429,7 +429,7 @@ impl App {
                 }
                 Err(e) => {
                     self.log_console(format!(
-                        "[RustLauncher] {}",
+                        "[Zyro Client] {}",
                         tr_fmt(lang, "Kill failed: {0}", &[&e.to_string()])
                     ));
                     self.notify_error("KILL", format!("{e:#}"));
@@ -437,7 +437,7 @@ impl App {
             }
         } else {
             self.log_console(format!(
-                "[RustLauncher] {}",
+                "[Zyro Client] {}",
                 tr(lang, "Kill: no running game process")
             ));
         }
@@ -474,7 +474,7 @@ pub(crate) fn run_game_process(
     let agent = crate::util::net::agent();
     let lib_console = console.clone();
     let mut lib_progress =
-        |msg: &str, _frac: Option<f32>| push_line(&lib_console, format!("[RustLauncher] {msg}"));
+        |msg: &str, _frac: Option<f32>| push_line(&lib_console, format!("[Zyro Client] {msg}"));
     crate::updater::ensure_version_libraries(&agent, game_dir, &json, settings.language, &mut lib_progress)?;
     let plan = launcher::build_launch_plan(
         game_dir,
@@ -506,7 +506,7 @@ pub(crate) fn run_game_process(
                 push_line(
                     &console,
                     format!(
-                        "[RustLauncher] {}",
+                        "[Zyro Client] {}",
                         tr_fmt(
                             settings.language,
                             "log file failed: {0}",
@@ -521,7 +521,7 @@ pub(crate) fn run_game_process(
     push_line(
         &console,
         format!(
-            "[RustLauncher] {}",
+            "[Zyro Client] {}",
             tr_fmt(
                 settings.language,
                 "Launching {0} with {1}",

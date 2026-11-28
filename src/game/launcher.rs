@@ -82,7 +82,7 @@ pub fn filter_custom_java_args(custom: &str) -> Vec<String> {
             let lower = arg.to_ascii_lowercase();
             let blocked = BLOCKED_PREFIXES.iter().any(|p| lower.starts_with(p));
             if blocked {
-                eprintln!("[RustLauncher] Dropped potentially unsafe arg: {arg}");
+                eprintln!("[Zyro Client] Dropped potentially unsafe arg: {arg}");
             }
             !blocked
         })
@@ -213,7 +213,7 @@ pub fn build_launch_plan(
             .context(tr(lang, "failed to extract native libraries"))?;
         if extracted > 0 {
             println!(
-                "[RustLauncher] {}",
+                "[Zyro Client] {}",
                 tr_fmt(
                     lang,
                     "Extracted {0} native libraries",
@@ -329,7 +329,7 @@ pub fn run_plan(plan: LaunchPlan, on_line: LineHandler) -> Result<i32> {
     let _ = std::io::stdout().flush();
 
     println!(
-        "[RustLauncher] Launching: {} ({})",
+        "[Zyro Client] Launching: {} ({})",
         plan.java.display(),
         plan.working_dir.display()
     );
