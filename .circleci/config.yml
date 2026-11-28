@@ -12,13 +12,14 @@ jobs:
       - run:
           name: Checkout source using GitLab token
           shell: powershell.exe
+          no_output_timeout: 20m
           command: |
             $ErrorActionPreference = "Stop"
 
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_USERNAME)) { throw "GITLAB_USERNAME is not configured in CircleCI" }
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
 
-            $askpass = Join-Path $env:TEMP "git-askpass.cmd"
+            $askpass = Join-Path $env:TEMP ("git-askpass-" + [guid]::NewGuid().ToString() + ".cmd")
             @'
             @echo off
             echo %* | findstr /I "Username" >nul
@@ -32,7 +33,9 @@ jobs:
             try {
               $env:GIT_ASKPASS = $askpass
               $env:GIT_TERMINAL_PROMPT = "0"
-              git clone --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
+              Write-Host "Starting GitLab source download..."
+              git clone --progress --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
+              Write-Host "GitLab source download finished."
               if ($LASTEXITCODE -ne 0) { throw "GitLab HTTPS checkout failed" }
             }
             finally {
