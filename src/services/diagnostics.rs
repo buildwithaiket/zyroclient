@@ -92,7 +92,7 @@ pub fn game_dir_check(dir: &str, lang: Language) -> CheckResult {
             ),
         };
     }
-    let probe_file = path.join(".__rustlauncher_write_test");
+    let probe_file = path.join(".__zyro_write_test");
     match std::fs::write(&probe_file, b"ok") {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe_file);
@@ -418,7 +418,7 @@ mod tests {
         let r = game_dir_check(dir.to_str().unwrap(), Language::English);
         assert!(r.ok, "{}", r.detail);
         // No leftover probe file.
-        assert!(!dir.join(".__rustlauncher_write_test").exists());
+        assert!(!dir.join(".__zyro_write_test").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
