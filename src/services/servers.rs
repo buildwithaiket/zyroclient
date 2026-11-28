@@ -354,7 +354,7 @@ mod tests {
         assert_eq!(status, ServerStatus::Online);
         // A domain that does not exist must report a resolution failure,
         // not a bogus "connected".
-        let status = check_status("no-such-host-rustlauncher.invalid:25565", Language::English);
+        let status = check_status("no-such-host-zyro.invalid:25565", Language::English);
         assert!(
             matches!(status, ServerStatus::Offline(ref r) if r.contains("resolve")),
             "unexpected status: {status}"

@@ -81,7 +81,7 @@ fn cmd_gui() -> Result<()> {
     .map_err(|e| anyhow::anyhow!("GUI failed: {e}"))
 }
 
-/// App icon decoded from the baked-in PNG (grass block + play badge).
+/// App icon decoded from the baked-in Zyro brand-mark PNG.
 fn load_icon() -> Option<egui::IconData> {
     let img = image::load_from_memory(include_bytes!("../resources/app-icon.png"))
         .ok()?
