@@ -18,7 +18,7 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_USERNAME)) { throw "GITLAB_USERNAME is not configured in CircleCI" }
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
 
-            $askpass = Join-Path $PWD ".git-askpass.cmd"
+            $askpass = Join-Path $env:TEMP "git-askpass.cmd"
             @'
             @echo off
             echo %* | findstr /I "Username" >nul
@@ -87,13 +87,14 @@ jobs:
             test -n "${GITLAB_USERNAME:-}" || { echo "GITLAB_USERNAME is not configured in CircleCI"; exit 1; }
             test -n "${GITLAB_TOKEN:-}" || { echo "GITLAB_TOKEN is not configured in CircleCI"; exit 1; }
 
-            printf '%s\n' '#!/bin/sh' 'case "$1" in' '  *Username*) printf "%s\\n" "$GITLAB_USERNAME" ;;' '  *) printf "%s\\n" "$GITLAB_TOKEN" ;;' 'esac' > .git-askpass.sh
-            chmod 700 .git-askpass.sh
+            ASKPASS="$(mktemp)"
+            printf '%s\n' '#!/bin/sh' 'case "$1" in' '  *Username*) printf "%s\n" "$GITLAB_USERNAME" ;;' '  *) printf "%s\n" "$GITLAB_TOKEN" ;;' 'esac' > "$ASKPASS"
+            chmod 700 "$ASKPASS"
 
-            export GIT_ASKPASS="$PWD/.git-askpass.sh"
+            export GIT_ASKPASS="$ASKPASS"
             export GIT_TERMINAL_PROMPT=0
             git clone --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
-            rm -f .git-askpass.sh
+            rm -f "$ASKPASS"
       - run:
           name: Install Linux packaging dependencies
           command: |
