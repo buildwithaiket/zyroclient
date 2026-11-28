@@ -60,7 +60,7 @@ pub fn platform_check(lang: Language) -> CheckResult {
         name: tr(lang, "Platform").into(),
         ok: true,
         detail: format!(
-            "{} / {} / {} cores / RustLauncher v{}",
+            "{} / {} / {} cores / Zyro Client v{}",
             std::env::consts::OS,
             std::env::consts::ARCH,
             cores,
@@ -341,7 +341,7 @@ pub fn suite(agent: ureq::Agent, lang: Language, input: DiagInput) -> Vec<DiagTa
 pub fn report_text(results: &[CheckResult]) -> String {
     let passed = results.iter().filter(|r| r.ok).count();
     let mut out = format!(
-        "RustLauncher diagnostics: {passed}/{} passed\n",
+        "Zyro Client diagnostics: {passed}/{} passed\n",
         results.len()
     );
     for r in results {
@@ -434,7 +434,7 @@ mod tests {
         let r = platform_check(Language::English);
         assert!(r.ok);
         assert!(r.detail.contains(std::env::consts::OS), "{}", r.detail);
-        assert!(r.detail.contains("RustLauncher"), "{}", r.detail);
+        assert!(r.detail.contains("Zyro Client"), "{}", r.detail);
     }
 
     #[test]

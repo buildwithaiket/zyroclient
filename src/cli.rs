@@ -1,12 +1,12 @@
-//! CLI definition for RustLauncher (clap).
+//! CLI definition for Zyro Client (clap).
 
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(
-    name = "rustlauncher",
+    name = "zyro-client",
     version,
-    about = "RustLauncher — a Minecraft launcher with GUI (offline accounts)",
+    about = "Zyro Client — a Minecraft launcher",
     arg_required_else_help = false
 )]
 pub struct Cli {

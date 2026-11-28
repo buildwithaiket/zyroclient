@@ -182,7 +182,7 @@ impl App {
                                     "Modpack '{0}' installed into instance '{1}'",
                                     &[&outcome.pack_name, &final_name],
                                 );
-                                app.log_console(format!("[RustLauncher] {msg}"));
+                                app.log_console(format!("[Zyro Client] {msg}"));
                                 app.notify_info(msg);
                                 app.new_instance_name.clear();
                                 app.new_instance_dir.clear();

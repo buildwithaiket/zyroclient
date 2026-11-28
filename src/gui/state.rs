@@ -947,8 +947,8 @@ mod tests {
     fn console_buffer_filters_and_caps_at_capture_time() {
         let mut buf = ConsoleBuffer::new(ConsoleMode::Nothing);
         // The exact shapes that used to bypass the Nothing mode.
-        buf.push("[RustLauncher] Launching fabric-loader-0.19.5-26.3 with java.exe".into());
-        buf.push("[RustLauncher] libraries 121/121".into());
+        buf.push("[Zyro Client] Launching fabric-loader-0.19.5-26.3 with java.exe".into());
+        buf.push("[Zyro Client] libraries 121/121".into());
         buf.push("[ERROR GAME-EXIT] Vanilla Perfected 26.3 exited with code -8".into());
         buf.push("game output line".into());
         assert!(
@@ -958,7 +958,7 @@ mod tests {
         );
 
         buf.set_mode(ConsoleMode::Errors);
-        buf.push("[RustLauncher] libraries 121/121".into());
+        buf.push("[Zyro Client] libraries 121/121".into());
         buf.push("[ERROR GAME-EXIT] exited with code -8".into());
         assert_eq!(buf.lines().len(), 1);
         assert_eq!(buf.lines()[0], "[ERROR GAME-EXIT] exited with code -8");

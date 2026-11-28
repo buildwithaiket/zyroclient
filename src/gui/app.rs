@@ -56,7 +56,7 @@ impl eframe::App for App {
         egui::SidePanel::left("nav").show(ctx, |ui| {
             let lang = self.settings.language;
             ui.add_space(8.0);
-            ui.heading("RustLauncher");
+            ui.heading("Zyro Client");
             ui.add_space(8.0);
             for (screen, label) in [
                 (

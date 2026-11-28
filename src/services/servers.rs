@@ -146,7 +146,7 @@ pub fn read_servers_dat(path: &Path) -> Vec<ServerEntry> {
     };
     let Ok((_, root)) = nbt::parse(&bytes) else {
         eprintln!(
-            "[RustLauncher] failed to parse {}: keeping existing list",
+            "[Zyro Client] failed to parse {}: keeping existing list",
             path.display()
         );
         return Vec::new();

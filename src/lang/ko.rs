@@ -440,7 +440,7 @@ pub fn get(key: &str) -> Option<&'static str> {
         "Warnings" => "경고",
         "Warnings + errors" => "경고 + 오류",
         "Website base URL used for the news feed" => "뉴스 피드에 사용되는 웹사이트 기본 URL",
-        "Welcome to RustLauncher!" => "RustLauncher에 오신 것을 환영합니다!",
+        "Welcome to Zyro Client!" => "Zyro Client에 오신 것을 환영합니다!",
         "What the logs/ files (launcher + game) capture. What the Console tab shows is picked on the Console tab." => "logs/ 파일(런처 + 게임)이 캡처하는 내용입니다. 콘솔 탭에 표시되는 내용은 콘솔 탭에서 선택합니다.",
         "When the launcher closes, all running games are asked to quit (no force kill)." => "런처를 닫으면 실행 중인 모든 게임에 정상 종료가 요청됩니다(강제 종료하지 않음).",
         "White" => "흰색",

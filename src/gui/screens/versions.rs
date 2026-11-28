@@ -275,7 +275,7 @@ impl App {
                         app.settings.selected_version = outcome.version_id.clone();
                         app.save_settings();
                         app.log_console(format!(
-                            "[RustLauncher] {}",
+                            "[Zyro Client] {}",
                             tr_fmt(
                                 lang,
                                 "installed {0} ({1} new files)",
@@ -471,7 +471,7 @@ impl App {
                         app.settings.selected_version = outcome.version_id.clone();
                         app.save_settings();
                         app.log_console(format!(
-                            "[RustLauncher] {}",
+                            "[Zyro Client] {}",
                             tr_fmt(
                                 lang,
                                 "installed {0} ({1} new files)",
@@ -480,7 +480,7 @@ impl App {
                         ));
                     }
                     Err(e) => app.log_console(format!(
-                        "[RustLauncher] {}",
+                        "[Zyro Client] {}",
                         tr_fmt(lang, "install failed: {0}", &[&e.to_string()])
                     )),
                 }

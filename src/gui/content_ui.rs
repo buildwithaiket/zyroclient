@@ -706,7 +706,7 @@ impl App {
                                 &[&item.title, &path.display().to_string()],
                             )
                         };
-                        app.log_console(format!("[RustLauncher] {msg}"));
+                        app.log_console(format!("[Zyro Client] {msg}"));
                         app.notify_info(msg);
                     }
                     Err(e) => {

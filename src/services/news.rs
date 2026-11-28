@@ -83,7 +83,7 @@ impl NewsItem {
 pub fn fallback_news(lang: Language) -> Vec<NewsItem> {
     vec![
         NewsItem::new(
-            tr(lang, "Welcome to RustLauncher!"),
+            tr(lang, "Welcome to Zyro Client!"),
             tr(
                 lang,
                 "A fast native Minecraft launcher, rewritten in Rust. \

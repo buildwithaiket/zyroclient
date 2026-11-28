@@ -267,7 +267,7 @@ pub fn vendor_from_path(home: &Path) -> String {
         }
     }
     if haystack.contains("runtimes") {
-        return "RustLauncher".to_string();
+        return "Zyro Client".to_string();
     }
     "Java".to_string()
 }
