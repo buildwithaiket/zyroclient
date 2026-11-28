@@ -117,23 +117,32 @@ The binary lands in `target/release/zyro-client(.exe)`.
 
 Run without arguments to open the GUI:
 
-```
+```sh
 zyro-client
 ```
 
-Scriptable CLI:
+List installed Minecraft versions:
 
-```
+```sh
 zyro-client versions [--game-dir <dir>]
-zyro-client launch --version <name> --username <nick> [--server host[:port]]
-                    [--game-dir <dir>] [--jvm-args "..."] [--dry-run]
 ```
 
-Settings/accounts/servers/profiles/skins/instances/logs live in the launcher
-home (`RUSTLAUNCHER_HOME` is the legacy portable override; otherwise the OS data directory +
-`RustLauncher` legacy folder). The default game directory also keeps its legacy path: `%APPDATA%\.rustlauncher`
-(Windows) or `~/.rustlauncher`; override it in Settings, `--game-dir`, or by
-creating an instance with its own directory.
+Install a vanilla version or a supported mod loader:
+
+```sh
+zyro-client install --mc <version> --loader <vanilla|fabric|quilt|neoforge|forge> --game-dir <dir>
+```
+
+Launch an installed version with an offline username:
+
+```sh
+zyro-client launch --version <name> --game-dir <dir> --username <nick> [--ram <size>] [--server <host[:port]>] [--dry-run]
+```
+
+Launcher settings, accounts, servers, profiles, skins, instances and logs are
+stored in the application data directory. Existing installations keep their
+current data locations during development; a managed migration is planned
+before the alpha release.
 
 ## Design highlights
 
