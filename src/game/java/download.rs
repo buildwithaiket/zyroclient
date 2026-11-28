@@ -709,7 +709,7 @@ mod tests {
         let bytes = buf.into_inner();
 
         let dir =
-            std::env::temp_dir().join(format!("rustlauncher-zip-test-{}", std::process::id()));
+            std::env::temp_dir().join(format!("zyro-zip-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         extract_zip(&bytes, &dir).unwrap();
         let marker = dir.join("jdk-21.0.5/bin/release-marker");

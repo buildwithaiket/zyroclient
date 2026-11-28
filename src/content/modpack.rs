@@ -716,7 +716,7 @@ mod tests {
     /// A fresh unique temp directory (cleaned by the caller).
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir()
-            .join(format!("rustlauncher-modpack-{}-{name}", std::process::id()));
+            .join(format!("zyro-modpack-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
