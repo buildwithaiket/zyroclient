@@ -32,7 +32,7 @@ Architecture: amd64
 Maintainer: Zyro Client
 Description: Native Minecraft launcher
 CONTROL
-dpkg-deb --root-owner-group --build "$STAGE" "$DIST/zyro-client_\${VERSION}_amd64.deb"
+dpkg-deb --root-owner-group --build "$STAGE" "$DIST/zyro-client_${VERSION}_amd64.deb"
 ARCHROOT="$ROOT/target/arch-package"
 rm -rf "$ARCHROOT"
 mkdir -p "$ARCHROOT/usr/bin" "$ARCHROOT/usr/share/applications" "$ARCHROOT/usr/share/icons/hicolor/256x256/apps"
@@ -42,7 +42,7 @@ install -m 0644 "$STAGE/usr/share/applications/zyro-client.desktop" "$ARCHROOT/u
 cat > "$ARCHROOT/.PKGINFO" <<PKGINFO
 pkgname = zyro-client
 pkgbase = zyro-client
-pkgver = \${VERSION}-1
+pkgver = ${VERSION}-1
 pkgdesc = Native Minecraft launcher
 url = https://gitlab.com/aniketbanerjee12233/zyro-client
 builddate = $(date +%s)
@@ -51,4 +51,4 @@ size = $(du -sb "$ARCHROOT" | cut -f1)
 arch = x86_64
 license = AGPL-3.0
 PKGINFO
-tar --zstd -cf "$DIST/zyro-client-\${VERSION}-1-x86_64.pkg.tar.zst" -C "$ARCHROOT" .
+tar --zstd -cf "$DIST/zyro-client-${VERSION}-1-x86_64.pkg.tar.zst" -C "$ARCHROOT" .
