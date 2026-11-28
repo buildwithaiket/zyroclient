@@ -55,9 +55,15 @@ impl eframe::App for App {
 
         egui::SidePanel::left("nav").show(ctx, |ui| {
             let lang = self.settings.language;
-            ui.add_space(8.0);
-            ui.heading("Zyro Client");
-            ui.add_space(8.0);
+            ui.add_space(10.0);
+            ui.add(
+                egui::Image::from_bytes(
+                    "bytes://zyro-client-wordmark",
+                    include_bytes!("../../resources/branding/zyro-logo.png"),
+                )
+                .fit_to_exact_size(egui::vec2(164.0, 43.5)),
+            );
+            ui.add_space(10.0);
             for (screen, label) in [
                 (
                     Screen::General,
