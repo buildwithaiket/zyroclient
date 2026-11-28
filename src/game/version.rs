@@ -113,7 +113,7 @@ pub fn find_version(root: &Path, name: &str) -> Result<Version> {
         .find(|v| v.name == name)
         .ok_or_else(|| {
             anyhow!(
-                "version '{name}' not found in {} (run `rustlauncher versions` to list)",
+                "version '{name}' not found in {} (run `zyro-client versions` to list)",
                 root.display()
             )
         })

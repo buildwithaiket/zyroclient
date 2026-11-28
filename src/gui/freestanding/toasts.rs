@@ -20,7 +20,7 @@ impl App {
         match SessionLog::start(&home::logs_dir(&self.home_dir), "launcher") {
             Ok(log) => {
                 log.write(&format!(
-                    "[Log] RustLauncher {} started",
+                    "[Log] Zyro Client {} started",
                     env!("CARGO_PKG_VERSION")
                 ));
                 self.launcher_log = Some(log);

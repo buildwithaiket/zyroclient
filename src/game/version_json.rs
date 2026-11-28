@@ -11,7 +11,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
-/// The subset of version.json RustLauncher needs to launch the game.
+/// The subset of version.json Zyro Client needs to launch the game.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionJson {
