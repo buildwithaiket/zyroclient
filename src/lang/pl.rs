@@ -436,7 +436,7 @@ pub fn get(key: &str) -> Option<&'static str> {
         "Warnings" => "Ostrzeżenia",
         "Warnings + errors" => "Ostrzeżenia + błędy",
         "Website base URL used for the news feed" => "Bazowy adres URL strony używany dla kanału aktualności",
-        "Welcome to RustLauncher!" => "Witamy w RustLauncher!",
+        "Welcome to Zyro Client!" => "Witamy w Zyro Client!",
         "What the logs/ files (launcher + game) capture. What the Console tab shows is picked on the Console tab." => "Co rejestrują pliki logs/ (launcher + gra). To, co pokazuje karta Konsola, wybiera się na karcie Konsola.",
         "When the launcher closes, all running games are asked to quit (no force kill)." => "Po zamknięciu launchera wszystkie uruchomione gry zostaną poproszone o zakończenie (bez wymuszonego kończenia).",
         "White" => "Biały",

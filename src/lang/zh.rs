@@ -436,7 +436,7 @@ pub fn get(key: &str) -> Option<&'static str> {
         "Warnings" => "警告",
         "Warnings + errors" => "警告 + 错误",
         "Website base URL used for the news feed" => "用于新闻订阅源的网站基础 URL",
-        "Welcome to RustLauncher!" => "欢迎使用 RustLauncher！",
+        "Welcome to Zyro Client!" => "欢迎使用 Zyro Client！",
         "What the logs/ files (launcher + game) capture. What the Console tab shows is picked on the Console tab." => "logs/ 文件（启动器 + 游戏）记录的内容。控制台标签页显示的内容在控制台标签页中选择。",
         "When the launcher closes, all running games are asked to quit (no force kill)." => "关闭启动器时，所有运行中的游戏都会被请求正常退出（不会强制结束）。",
         "White" => "白色",
