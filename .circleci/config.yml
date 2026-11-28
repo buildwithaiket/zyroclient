@@ -9,10 +9,37 @@ jobs:
       name: win/default
       size: medium
     steps:
-      - add_ssh_keys:
-          fingerprints:
-            - "SHA256:U6nSHxdx3SFTFFyjrU9J59i6rdtxnxLmlfVAsDKh35I"
-      - checkout
+      - run:
+          name: Checkout source using GitLab token
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = "Stop"
+
+            if ([string]::IsNullOrWhiteSpace($env:GITLAB_USERNAME)) { throw "GITLAB_USERNAME is not configured in CircleCI" }
+            if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
+
+            $askpass = Join-Path $PWD ".git-askpass.cmd"
+            @'
+            @echo off
+            echo %* | findstr /I "Username" >nul
+            if %ERRORLEVEL% EQU 0 (
+              echo %GITLAB_USERNAME%
+            ) else (
+              echo %GITLAB_TOKEN%
+            )
+            '@ | Set-Content -Path $askpass -Encoding ASCII
+
+            try {
+              $env:GIT_ASKPASS = $askpass
+              $env:GIT_TERMINAL_PROMPT = "0"
+              git clone --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
+              if ($LASTEXITCODE -ne 0) { throw "GitLab HTTPS checkout failed" }
+            }
+            finally {
+              Remove-Item Env:GIT_ASKPASS -ErrorAction SilentlyContinue
+              Remove-Item Env:GIT_TERMINAL_PROMPT -ErrorAction SilentlyContinue
+              Remove-Item $askpass -ErrorAction SilentlyContinue
+            }
       - run:
           name: Build Windows installer
           shell: powershell.exe
@@ -53,7 +80,26 @@ jobs:
     docker:
       - image: rust:1-bookworm
     steps:
-      - checkout
+      - run:
+          name: Checkout source using GitLab token
+          command: |
+            set -euo pipefail
+            test -n "${GITLAB_USERNAME:-}" || { echo "GITLAB_USERNAME is not configured in CircleCI"; exit 1; }
+            test -n "${GITLAB_TOKEN:-}" || { echo "GITLAB_TOKEN is not configured in CircleCI"; exit 1; }
+
+            cat > .git-askpass.sh <<'ASKPASS'
+            #!/bin/sh
+            case "$1" in
+              *Username*) printf '%s\\n' "$GITLAB_USERNAME" ;;
+              *) printf '%s\\n' "$GITLAB_TOKEN" ;;
+            esac
+            ASKPASS
+            chmod 700 .git-askpass.sh
+
+            export GIT_ASKPASS="$PWD/.git-askpass.sh"
+            export GIT_TERMINAL_PROMPT=0
+            git clone --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
+            rm -f .git-askpass.sh
       - run:
           name: Install Linux packaging dependencies
           command: |
