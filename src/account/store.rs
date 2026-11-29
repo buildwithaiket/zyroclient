@@ -1,5 +1,5 @@
-//! Account storage backed by the portable SQLite database (`rustlauncher.db`
-//! next to the executable), with Argon2id password hashes for offline
+//! Account storage backed by a SQLite database in the user's writable
+//! application-data directory, with Argon2id password hashes for offline
 //! accounts and tokens for Ely.by / Microsoft accounts.
 //!
 //! The legacy `accounts.json` is migrated once on first load.
@@ -12,6 +12,7 @@ use rusqlite::Connection;
 use crate::account::AccountKind;
 use crate::account::db;
 use crate::lang::{tr, Language};
+
 
 /// One stored account.
 #[derive(Debug, Clone, PartialEq, Eq)]

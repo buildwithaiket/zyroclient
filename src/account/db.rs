@@ -1,6 +1,6 @@
-//! The launcher account database — a SQLite file placed next to the running
-//! executable (portable layout), storing account records with Argon2id
-//! password hashes for Offline accounts.
+//! The launcher account database, stored in the user's writable application
+//! data directory so system-installed builds never try to write beside the
+//! executable (for example, inside /usr/bin).
 //!
 //! Offline accounts protect their identity with a password: the hash
 //! (Argon2id) is stored in the DB, never the password itself. Online
@@ -19,15 +19,14 @@ use rusqlite::Connection;
 // copy re-exported inside argon2::password_hash is feature-gated off.
 use rand_core::OsRng;
 
-/// Resolve the database path: next to the running executable. Falls back to
-/// the launcher home when the executable path cannot be determined (tests,
-/// exotic environments).
+/// Resolve the database path to a per-user, writable application data folder.
+/// This is essential for Linux packages, where the executable lives in /usr/bin
+/// and is not writable by ordinary users. Fall back to home_dir only when the
+/// platform data directory cannot be determined.
 pub fn db_path(home_dir: &Path) -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
-        .map(|dir| dir.join("rustlauncher.db"))
-        .unwrap_or_else(|| home_dir.join("rustlauncher.db"))
+    dirs::data_local_dir()
+        .map(|dir| dir.join("zyro-client").join("rustlauncher.db"))
+        .unwrap_or_else(|| home_dir.join(".zyro-client").join("rustlauncher.db"))
 }
 
 /// Open (and initialize) the database, creating the file and schema as needed.
