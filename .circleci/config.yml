@@ -61,20 +61,17 @@ jobs:
             cargo build --release --locked --target x86_64-pc-windows-msvc
             if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
 
-            $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-            if (!$iscc) {
-              $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-              if (Test-Path $isccPath) { $iscc = Get-Item $isccPath }
-            }
-            if (!$iscc) {
+            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (!(Test-Path -LiteralPath $isccPath)) {
               $isccPath = "C:\Program Files\Inno Setup 6\ISCC.exe"
-              if (Test-Path $isccPath) { $iscc = Get-Item $isccPath }
             }
-            if (!$iscc) { throw "Inno Setup compiler not found. Checked PATH and standard Inno Setup 6 locations." }
+            if (!(Test-Path -LiteralPath $isccPath)) {
+              throw "Inno Setup compiler not found in the expected Inno Setup 6 locations."
+            }
 
             New-Item -ItemType Directory -Force -Path dist | Out-Null
             $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
-            & $iscc.FullName "/DAppVersion=$version" installer\windows\zyro-client.iss
+            & $isccPath "/DAppVersion=$version" installer\windows\zyro-client.iss
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
             if (!(Test-Path "dist\Zyro-Client-Windows-x64-Setup.exe")) {
