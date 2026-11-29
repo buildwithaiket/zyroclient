@@ -10,38 +10,36 @@ jobs:
       size: medium
     steps:
       - run:
-          name: Checkout source using GitLab token
+          name: Download source archive from GitLab
           shell: powershell.exe
           no_output_timeout: 20m
           command: |
             $ErrorActionPreference = "Stop"
-
-            if ([string]::IsNullOrWhiteSpace($env:GITLAB_USERNAME)) { throw "GITLAB_USERNAME is not configured in CircleCI" }
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
 
-            $askpass = Join-Path $env:TEMP ("git-askpass-" + [guid]::NewGuid().ToString() + ".cmd")
-            @'
-            @echo off
-            echo %* | findstr /I "Username" >nul
-            if %ERRORLEVEL% EQU 0 (
-              echo %GITLAB_USERNAME%
-            ) else (
-              echo %GITLAB_TOKEN%
-            )
-            '@ | Set-Content -Path $askpass -Encoding ASCII
+            $id = [guid]::NewGuid().ToString()
+            $archive = Join-Path $env:TEMP ("zyro-source-" + $id + ".zip")
+            $extractRoot = Join-Path $env:TEMP ("zyro-source-" + $id)
+            New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
 
             try {
-              $env:GIT_ASKPASS = $askpass
-              $env:GIT_TERMINAL_PROMPT = "0"
-              Write-Host "Starting GitLab source download..."
-              git clone --progress --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
-              Write-Host "GitLab source download finished."
-              if ($LASTEXITCODE -ne 0) { throw "GitLab HTTPS checkout failed" }
+              Write-Host "Downloading Zyro source archive from GitLab..."
+              $headers = @{ "PRIVATE-TOKEN" = $env:GITLAB_TOKEN }
+              Invoke-WebRequest -UseBasicParsing -Uri "https://gitlab.com/api/v4/projects/89578198/repository/archive.zip?sha=main" -Headers $headers -OutFile $archive -TimeoutSec 600
+              if (!(Test-Path $archive) -or (Get-Item $archive).Length -lt 1024) { throw "GitLab source archive download is empty or incomplete" }
+
+              Write-Host "Source archive downloaded. Extracting..."
+              Expand-Archive -LiteralPath $archive -DestinationPath $extractRoot -Force
+              $sourceDir = Get-ChildItem -LiteralPath $extractRoot -Directory | Select-Object -First 1
+              if (!$sourceDir) { throw "Could not find the source folder inside the GitLab archive" }
+
+              robocopy $sourceDir.FullName $PWD /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP
+              if ($LASTEXITCODE -ge 8) { throw "Could not copy the source files into the CircleCI workspace (robocopy exit $LASTEXITCODE)" }
+              Write-Host "Zyro source downloaded and extracted successfully."
             }
             finally {
-              Remove-Item Env:GIT_ASKPASS -ErrorAction SilentlyContinue
-              Remove-Item Env:GIT_TERMINAL_PROMPT -ErrorAction SilentlyContinue
-              Remove-Item $askpass -ErrorAction SilentlyContinue
+              Remove-Item $archive -Force -ErrorAction SilentlyContinue
+              Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
             }
       - run:
           name: Build Windows installer
