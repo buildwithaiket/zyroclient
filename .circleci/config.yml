@@ -61,9 +61,16 @@ jobs:
             cargo build --release --locked --target x86_64-pc-windows-msvc
             if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
 
-            $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue
-            if (!$iscc) { $iscc = Get-ChildItem "C:\Program Files\Inno Setup\ISCC.exe" -ErrorAction SilentlyContinue }
-            if (!$iscc) { throw "Inno Setup compiler not found" }
+            $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if (!$iscc) {
+              $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+              if (Test-Path $isccPath) { $iscc = Get-Item $isccPath }
+            }
+            if (!$iscc) {
+              $isccPath = "C:\Program Files\Inno Setup 6\ISCC.exe"
+              if (Test-Path $isccPath) { $iscc = Get-Item $isccPath }
+            }
+            if (!$iscc) { throw "Inno Setup compiler not found. Checked PATH and standard Inno Setup 6 locations." }
 
             New-Item -ItemType Directory -Force -Path dist | Out-Null
             $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
