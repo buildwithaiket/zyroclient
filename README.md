@@ -1,3 +1,11 @@
+ <p align="center">
+  <img src="https://gitlab.com/aniketbanerjee12233/zyro-client-website/-/raw/main/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
+</p>
+
+<p align="center">
+  <img src="https://gitlab.com/aniketbanerjee12233/zyro-client-website/-/raw/main/assets/brand/banner-16x9.jpg" alt="Zyro Client banner" width="100%">
+</p>
+
 # Zyro Client
 
 A fast, native Minecraft launcher written in Rust.
@@ -94,8 +102,8 @@ src/
 └── gui/                — the eframe/egui interface
     ├── mod.rs          — module docs and wiring
     ├── state.rs        — App state, shared types, version model
-    ├── app.rs          — frame loop, navigation, confirmation dialogs
-    ├── screens/        — one file per screen: general, instances,
+    ├── app.rs           — frame loop, navigation, confirmation dialogs
+    ├── screens/         — one file per screen: general, instances,
     │                     versions, servers, accounts, skins, news,
     │                     settings, diagnostics
     ├── freestanding/   — App logic by concern: game (launch/stop/kill),
