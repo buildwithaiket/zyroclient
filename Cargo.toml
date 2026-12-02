@@ -3,7 +3,7 @@ name = "zyro-client"
 version = "0.3.0-alpha.4"
 edition = "2021"
 description = "Zyro Client - a native Minecraft launcher"
-license = "AGPL-3.0"
+license-file = "LICENSE.md"
 authors = ["rizer01"]
 
 [build-dependencies]

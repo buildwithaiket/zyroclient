@@ -1,23 +1,21 @@
-# Code of Conduct
+# Internal Team Conduct
 
-Zyro Client contributors are expected to help maintain a respectful, constructive, and safe working environment.
+This document applies to employees, contractors, and other people explicitly authorized to work on Zyro Client. It is an internal team standard, not a public community participation policy.
 
-## Our standards
+Team members are expected to maintain a respectful, constructive, and safe working environment.
 
-Examples of behavior that contributes to a positive environment include:
+## Expected conduct
 
-- Being respectful and considerate.
-- Giving and receiving constructive feedback.
-- Focusing criticism on ideas, code, and behavior rather than personal attributes.
-- Acknowledging mistakes and correcting them in good faith.
-- Respecting privacy and keeping private project information within the authorized team.
+- Be respectful and considerate.
+- Give and receive constructive feedback.
+- Focus criticism on ideas, code, and behavior rather than personal attributes.
+- Acknowledge mistakes and correct them in good faith.
+- Respect privacy and keep project information within the authorized team.
 
-Unacceptable behavior includes harassment, discrimination, personal attacks, threats, deliberate intimidation, doxxing, and publishing private information without permission.
+Harassment, discrimination, personal attacks, threats, intimidation, doxxing, and unauthorized disclosure of private information are unacceptable.
 
 ## Maintainer responsibility
 
-Project maintainers are responsible for clarifying and enforcing these standards. They may remove content, request changes, restrict participation, or remove repository access in response to behavior they consider harmful or disruptive.
+Project maintainers may request changes, remove inappropriate content, restrict participation, or revoke repository access in response to conduct that is harmful or disruptive.
 
-Report conduct concerns privately to the repository owner or a maintainer through an established private channel. Reports will be handled as confidentially as practical.
-
-This code of conduct applies to project spaces and project-related communication.
+Report concerns privately to the project owner or a maintainer through an established internal channel. Reports will be handled as confidentially as practical.

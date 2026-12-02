@@ -2,6 +2,8 @@
 
 A fast, native Minecraft launcher written in Rust.
 
+> **Proprietary software.** Zyro Client is a closed-source project. This repository is private and access is restricted to authorized team members. No public contributions or redistribution are accepted.
+
 ## Features
 
 - **GUI** (eframe/egui): General, Console, Instances, Versions, Servers,
@@ -159,3 +161,6 @@ before the alpha release.
 | Mods                | Modrinth search, pages and installs              |
 | Offline accounts    | vanilla-compatible UUIDs, Argon2id password DB   |
 
+## Internal documentation
+
+See `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, and `CHANGELOG.md`. These documents are intended for authorized project team members.
