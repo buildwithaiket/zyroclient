@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: zyro-client-main
@@ -62,7 +62,7 @@ jobs:
           retention-days: 14
 
   linux-packages:
-    name: Build Linux packages
+    name: Build Debian and Arch packages
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout source
@@ -90,9 +90,147 @@ jobs:
       - name: Upload Linux packages
         uses: actions/upload-artifact@v5
         with:
-          name: zyro-linux-x64
+          name: zyro-linux-packages-x64
           path: |
             dist/linux/*.deb
             dist/linux/*.pkg.tar.zst
           if-no-files-found: error
           retention-days: 14
+
+  linux-appimage:
+    name: Build portable Linux AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libx11-dev libxkbcommon-dev \
+            libwayland-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libasound2-dev file
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Linux binary
+        run: cargo build --release --locked
+
+      - name: Package AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          test -n "$VERSION"
+
+          APPDIR="$PWD/AppDir"
+          mkdir -p "$APPDIR/usr/bin" \
+            "$APPDIR/usr/share/applications" \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
+            dist/appimage
+
+          install -m 0755 target/release/zyro-client "$APPDIR/usr/bin/zyro-client"
+          install -m 0644 resources/app-icon.png \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps/zyro-client.png"
+
+          cat > "$APPDIR/usr/share/applications/zyro-client.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Zyro Client
+          Comment=A native Minecraft launcher
+          Exec=zyro-client
+          Icon=zyro-client
+          Terminal=false
+          Categories=Game;
+          DESKTOP
+
+          curl --fail --location --retry 3 \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" \
+            --output linuxdeploy.AppImage
+          curl --fail --location --retry 3 \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            --output appimagetool.AppImage
+          chmod +x linuxdeploy.AppImage appimagetool.AppImage
+
+          ./linuxdeploy.AppImage --appdir "$APPDIR" \
+            --executable "$APPDIR/usr/bin/zyro-client" \
+            --desktop-file "$APPDIR/usr/share/applications/zyro-client.desktop" \
+            --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/zyro-client.png"
+
+          ARCH=x86_64 ./appimagetool.AppImage "$APPDIR" \
+            "dist/appimage/Zyro-Client-${VERSION}-x86_64.AppImage"
+
+          test -s "dist/appimage/Zyro-Client-${VERSION}-x86_64.AppImage"
+          file "dist/appimage/Zyro-Client-${VERSION}-x86_64.AppImage"
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@v5
+        with:
+          name: zyro-linux-appimage-x64
+          path: dist/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  github-release:
+    name: Create GitHub prerelease
+    runs-on: ubuntu-latest
+    needs:
+      - windows-installer
+      - linux-packages
+      - linux-appimage
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v5
+        with:
+          name: zyro-windows-x64
+          path: dist/windows
+
+      - name: Download Linux packages
+        uses: actions/download-artifact@v5
+        with:
+          name: zyro-linux-packages-x64
+          path: dist/linux
+
+      - name: Download Linux AppImage
+        uses: actions/download-artifact@v5
+        with:
+          name: zyro-linux-appimage-x64
+          path: dist/appimage
+
+      - name: Create GitHub prerelease and attach installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' <(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/Cargo.toml") | head -n1)"
+          test -n "$VERSION"
+
+          shopt -s nullglob
+          FILES=(dist/windows/*.exe dist/linux/*.deb dist/linux/*.pkg.tar.zst dist/appimage/*.AppImage)
+          if [[ ${#FILES[@]} -ne 4 ]]; then
+            echo "Expected 1 Windows installer, 1 Debian package, 1 Arch package, and 1 AppImage."
+            find dist -maxdepth 3 -type f -print
+            exit 1
+          fi
+
+          TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          TITLE="Zyro Client ${VERSION} (Build #${GITHUB_RUN_NUMBER})"
+          NOTES="Automated prerelease built from commit ${GITHUB_SHA}.
+
+          Included downloads:
+          - Windows x64 installer (.exe)
+          - Debian/Ubuntu x64 package (.deb)
+          - Arch Linux x64 package (.pkg.tar.zst)
+          - Portable Linux x86_64 AppImage (.AppImage)
+
+          The AppImage targets x86_64 Linux systems. It bundles application dependencies where possible; core host components such as the graphics driver and compatible system runtime remain provided by the operating system."
+
+          gh release create "$TAG" "${FILES[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TITLE" \
+            --notes "$NOTES" \
+            --prerelease \
+            --target "$GITHUB_SHA"
