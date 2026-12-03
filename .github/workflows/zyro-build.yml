@@ -119,9 +119,6 @@ jobs:
       - name: Upload packages and update release manifests
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_RUN_NUMBER: ${{ github.run_number }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           : "${GITLAB_TOKEN:?Add GITLAB_TOKEN in GitHub repository Actions secrets}"
