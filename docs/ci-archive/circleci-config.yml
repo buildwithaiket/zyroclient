@@ -1,0 +1,234 @@
+# ARCHIVED: This CircleCI pipeline is retained for historical reference only.
+# GitHub Actions is now the active CI/CD system.
+
+version: 2.1
+
+orbs:
+  win: circleci/windows@5.0
+
+jobs:
+  windows-installer:
+    executor:
+      name: win/default
+      size: medium
+    steps:
+      - run:
+          name: Download exact source commit from GitLab
+          shell: powershell.exe
+          no_output_timeout: 20m
+          command: |
+            $ErrorActionPreference = "Stop"
+            if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
+            if ([string]::IsNullOrWhiteSpace($env:CIRCLE_SHA1)) { throw "CIRCLE_SHA1 is not available" }
+
+            $id = [guid]::NewGuid().ToString()
+            $archive = Join-Path $env:TEMP ("zyro-source-" + $id + ".zip")
+            $extractRoot = Join-Path $env:TEMP ("zyro-source-" + $id)
+            New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
+
+            try {
+              $headers = @{ "PRIVATE-TOKEN" = $env:GITLAB_TOKEN }
+              $uri = "https://gitlab.com/api/v4/projects/89578198/repository/archive.zip?sha=$($env:CIRCLE_SHA1)"
+              Invoke-WebRequest -UseBasicParsing -Uri $uri -Headers $headers -OutFile $archive -TimeoutSec 600
+              if (!(Test-Path $archive) -or (Get-Item $archive).Length -lt 1024) { throw "GitLab source archive download is empty or incomplete" }
+
+              Expand-Archive -LiteralPath $archive -DestinationPath $extractRoot -Force
+              $sourceDir = Get-ChildItem -LiteralPath $extractRoot -Directory | Select-Object -First 1
+              if (!$sourceDir) { throw "Could not find the source folder inside the GitLab archive" }
+
+              robocopy $sourceDir.FullName $PWD /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP
+              if ($LASTEXITCODE -ge 8) { throw "Could not copy source files (robocopy exit $LASTEXITCODE)" }
+              Write-Host "Checked out source commit $env:CIRCLE_SHA1"
+            }
+            finally {
+              Remove-Item $archive -Force -ErrorAction SilentlyContinue
+              Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+      - run:
+          name: Build Windows installer
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = "Stop"
+
+            if (!(Get-Command rustup -ErrorAction SilentlyContinue)) {
+              Invoke-WebRequest "https://win.rustup.rs/x86_64" -OutFile "rustup-init.exe"
+              .\rustup-init.exe -y --default-toolchain stable --default-host x86_64-pc-windows-msvc
+            }
+
+            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+            rustup default stable
+            rustup target add x86_64-pc-windows-msvc
+            choco install innosetup --yes --no-progress
+
+            cargo build --release --locked --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
+
+            $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (!(Test-Path -LiteralPath $isccPath)) { $isccPath = "C:\Program Files\Inno Setup 6\ISCC.exe" }
+            if (!(Test-Path -LiteralPath $isccPath)) { throw "Inno Setup compiler not found" }
+
+            New-Item -ItemType Directory -Force -Path dist\windows | Out-Null
+            $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+            & $isccPath "/DAppVersion=$version" installer\windows\zyro-client.iss
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+            if (!(Test-Path "dist\Zyro-Client-Windows-x64-Setup.exe")) { throw "Windows installer was not created" }
+            Move-Item "dist\Zyro-Client-Windows-x64-Setup.exe" "dist\windows\"
+      - store_artifacts:
+          path: dist/windows
+          destination: windows-installer
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/windows
+
+  linux-packages:
+    docker:
+      - image: rust:1-bookworm
+    steps:
+      - run:
+          name: Checkout exact source commit from GitLab
+          command: |
+            set -euo pipefail
+            test -n "${GITLAB_USERNAME:-}" || { echo "GITLAB_USERNAME is not configured in CircleCI"; exit 1; }
+            test -n "${GITLAB_TOKEN:-}" || { echo "GITLAB_TOKEN is not configured in CircleCI"; exit 1; }
+            test -n "${CIRCLE_SHA1:-}" || { echo "CIRCLE_SHA1 is not available"; exit 1; }
+
+            ASKPASS="$(mktemp)"
+            trap 'rm -f "$ASKPASS"' EXIT
+            printf '%s\\n' '#!/bin/sh' 'case "$1" in' '  *Username*) printf "%s\\n" "$GITLAB_USERNAME" ;;' '  *) printf "%s\\n" "$GITLAB_TOKEN" ;;' 'esac' > "$ASKPASS"
+            chmod 700 "$ASKPASS"
+            export GIT_ASKPASS="$ASKPASS"
+            export GIT_TERMINAL_PROMPT=0
+
+            git init .
+            git remote add origin https://gitlab.com/aniketbanerjee12233/zyro-client.git
+            git fetch --depth 1 origin "$CIRCLE_SHA1"
+            git checkout --detach FETCH_HEAD
+            echo "Checked out source commit $CIRCLE_SHA1"
+      - run:
+          name: Install Linux packaging dependencies
+          command: |
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential pkg-config libx11-dev libxkbcommon-dev libwayland-dev libegl1-mesa-dev libgl1-mesa-dev zstd
+      - run:
+          name: Build Linux packages
+          command: |
+            set -euo pipefail
+            cargo build --release --locked
+            bash packaging/linux/build-packages.sh
+            mkdir -p dist/linux
+            mv dist/*.deb dist/*.pkg.tar.zst dist/linux/
+      - store_artifacts:
+          path: dist/linux
+          destination: linux-packages
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist/linux
+
+  publish-gitlab-manifests:
+    docker:
+      - image: cimg/base:stable
+    steps:
+      - attach_workspace:
+          at: /tmp/zyro-builds
+      - run:
+          name: Upload installers and commit release manifests
+          command: |
+            set -euo pipefail
+            : "${GITLAB_TOKEN:?GITLAB_TOKEN is not configured in CircleCI}"
+            : "${CIRCLE_SHA1:?CIRCLE_SHA1 is not available}"
+            : "${CIRCLE_BUILD_NUM:?CIRCLE_BUILD_NUM is not available}"
+
+            PROJECT_ID="89578198"
+            API="https://gitlab.com/api/v4"
+            BUILD_SHA="$CIRCLE_SHA1"
+            SHORT_SHA="${BUILD_SHA:0:8}"
+            TAG="build-$CIRCLE_BUILD_NUM-$SHORT_SHA"
+            PACKAGE_VERSION="$TAG"
+
+            shopt -s nullglob
+            WINDOWS=(/tmp/zyro-builds/dist/windows/*.exe)
+            DEB=(/tmp/zyro-builds/dist/linux/*.deb)
+            ARCH=(/tmp/zyro-builds/dist/linux/*.pkg.tar.zst)
+            if [[ ${#WINDOWS[@]} -ne 1 || ${#DEB[@]} -ne 1 || ${#ARCH[@]} -ne 1 ]]; then
+              echo "Expected exactly one Windows installer, one Debian package, and one Arch package."
+              find /tmp/zyro-builds -maxdepth 4 -type f -print
+              exit 1
+            fi
+
+            upload_package() {
+              local file="$1"
+              local filename
+              filename="$(basename "$file")"
+              local url="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$filename"
+              echo "Uploading $filename..."
+              curl --fail --silent --show-error --request PUT --header "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$file" "$url"
+            }
+
+            upload_package "${WINDOWS[0]}"
+            upload_package "${DEB[0]}"
+            upload_package "${ARCH[0]}"
+
+            PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            WINDOWS_FILE="$(basename "${WINDOWS[0]}")"
+            DEB_FILE="$(basename "${DEB[0]}")"
+            ARCH_FILE="$(basename "${ARCH[0]}")"
+            BASE_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION"
+
+            MANIFEST="$(jq -n \
+              --arg product "Zyro Client" \
+              --arg version "$TAG" \
+              --arg build_number "$CIRCLE_BUILD_NUM" \
+              --arg commit "$BUILD_SHA" \
+              --arg published_at "$PUBLISHED_AT" \
+              --arg windows_name "$WINDOWS_FILE" --arg windows_url "$BASE_URL/$WINDOWS_FILE" \
+              --arg deb_name "$DEB_FILE" --arg deb_url "$BASE_URL/$DEB_FILE" \
+              --arg arch_name "$ARCH_FILE" --arg arch_url "$BASE_URL/$ARCH_FILE" \
+              '{product:$product,version:$version,build_number:$build_number,commit:$commit,published_at:$published_at,files:[{platform:"windows-x64",format:"exe",filename:$windows_name,download_url:$windows_url},{platform:"linux",format:"deb",filename:$deb_name,download_url:$deb_url},{platform:"arch-linux-x64",format:"pkg.tar.zst",filename:$arch_name,download_url:$arch_url}]}')"
+
+            ARCHIVE_PATH="releases/archive/$TAG.json"
+            LATEST_PATH="releases/latest/release-info.json"
+            LATEST_ENCODED="releases%2Flatest%2Frelease-info.json"
+            LATEST_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' --header "PRIVATE-TOKEN: $GITLAB_TOKEN" "$API/projects/$PROJECT_ID/repository/files/$LATEST_ENCODED?ref=main")"
+
+            if [[ "$LATEST_STATUS" == "200" ]]; then
+              LATEST_ACTION="update"
+            elif [[ "$LATEST_STATUS" == "404" ]]; then
+              LATEST_ACTION="create"
+            else
+              echo "Could not inspect latest manifest (HTTP $LATEST_STATUS)."
+              exit 1
+            fi
+
+            PAYLOAD="$(jq -n \
+              --arg branch "main" \
+              --arg message "Publish Zyro Client $TAG [skip ci]" \
+              --arg archive_path "$ARCHIVE_PATH" \
+              --arg latest_path "$LATEST_PATH" \
+              --arg latest_action "$LATEST_ACTION" \
+              --arg manifest "$MANIFEST" \
+              '{branch:$branch,commit_message:$message,actions:[{action:"create",file_path:$archive_path,content:$manifest},{action:$latest_action,file_path:$latest_path,content:$manifest}]}')"
+
+            echo "Committing $ARCHIVE_PATH and $LATEST_PATH to main..."
+            curl --fail --silent --show-error --request POST --header "PRIVATE-TOKEN: $GITLAB_TOKEN" --header "Content-Type: application/json" --data "$PAYLOAD" "$API/projects/$PROJECT_ID/repository/commits"
+            echo "Release manifests committed successfully."
+
+workflows:
+  zyro-internal-builds:
+    jobs:
+      - windows-installer:
+          filters:
+            branches:
+              only: main
+      - linux-packages:
+          filters:
+            branches:
+              only: main
+      - publish-gitlab-manifests:
+          requires:
+            - windows-installer
+            - linux-packages
+          filters:
+            branches:
+              only: main
