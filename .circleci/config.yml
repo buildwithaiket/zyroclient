@@ -187,23 +187,59 @@ jobs:
               LINKS="$(jq --arg name "$filename" --arg url "$download_url" '. + [{name:$name,url:$url,link_type:"package"}]' <<< "$LINKS")"
             done
 
-            DESCRIPTION="Automated Zyro Client build from commit $BUILD_SHA. Both Windows and Linux build jobs completed successfully."
-            PAYLOAD="$(jq -n \
-              --arg tag "$TAG" \
-              --arg name "Zyro Client development build $SHORT_SHA" \
-              --arg description "$DESCRIPTION" \
-              --argjson links "$LINKS" \
-              '{tag_name:$tag,name:$name,description:$description,assets:{links:$links}}')"
+            PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            WINDOWS_FILE="$(basename "${FOUND[0]}")"
+            DEB_FILE="$(basename "$(printf '%s\\n' "${FOUND[@]}" | grep '\\.deb$')")"
+            ARCH_FILE="$(basename "$(printf '%s\\n' "${FOUND[@]}" | grep '\\.pkg\\.tar\\.zst$')")"
 
-            echo "Publishing GitLab Release $TAG..."
-            curl --fail --silent --show-error \
-              --request POST \
-              --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-              --header "Content-Type: application/json" \
-              --data "$PAYLOAD" \
-              "$API/projects/$PROJECT_ID/releases"
+            WINDOWS_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$WINDOWS_FILE"
+            DEB_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$DEB_FILE"
+            ARCH_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$ARCH_FILE"
 
-            echo "Published release $TAG successfully."
+            MANIFEST="$(jq -n \\
+              --arg version "$TAG" \\
+              --arg build_number "$CIRCLE_BUILD_NUM" \\
+              --arg commit "$BUILD_SHA" \\
+              --arg published_at "$PUBLISHED_AT" \\
+              --arg windows_name "$WINDOWS_FILE" --arg windows_url "$WINDOWS_URL" \\
+              --arg deb_name "$DEB_FILE" --arg deb_url "$DEB_URL" \\
+              --arg arch_name "$ARCH_FILE" --arg arch_url "$ARCH_URL" \\
+              '{product:"Zyro Client",version:$version,build_number:$build_number,commit:$commit,published_at:$published_at,files:[{platform:"windows-x64",format:"exe",filename:$windows_name,download_url:$windows_url},{platform:"linux",format:"deb",filename:$deb_name,download_url:$deb_url},{platform:"arch-linux-x64",format:"pkg.tar.zst",filename:$arch_name,download_url:$arch_url}]}')"
+
+            ARCHIVE_PATH="releases/archive/$TAG.json"
+            LATEST_PATH="releases/latest/release-info.json"
+            LATEST_ENCODED="releases%2Flatest%2Frelease-info.json"
+            LATEST_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' \\
+              --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \\
+              "$API/projects/$PROJECT_ID/repository/files/$LATEST_ENCODED?ref=main")"
+
+            if [[ "$LATEST_STATUS" == "200" ]]; then
+              LATEST_ACTION="update"
+            elif [[ "$LATEST_STATUS" == "404" ]]; then
+              LATEST_ACTION="create"
+            else
+              echo "Could not check the latest release manifest (HTTP $LATEST_STATUS)."
+              exit 1
+            fi
+
+            PAYLOAD="$(jq -n \\
+              --arg branch "main" \\
+              --arg message "Publish Zyro Client $TAG [skip ci]" \\
+              --arg archive_path "$ARCHIVE_PATH" \\
+              --arg latest_path "$LATEST_PATH" \\
+              --arg latest_action "$LATEST_ACTION" \\
+              --arg manifest "$MANIFEST" \\
+              '{branch:$branch,commit_message:$message,actions:[{action:"create",file_path:$archive_path,content:$manifest},{action:$latest_action,file_path:$latest_path,content:$manifest}]}')"
+
+            echo "Committing release manifests to GitLab..."
+            curl --fail --silent --show-error \\
+              --request POST \\
+              --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \\
+              --header "Content-Type: application/json" \\
+              --data "$PAYLOAD" \\
+              "$API/projects/$PROJECT_ID/repository/commits"
+
+            echo "Published release manifests for $TAG into releases/."
 workflows:
   zyro-internal-builds:
     jobs:
