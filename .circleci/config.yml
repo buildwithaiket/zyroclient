@@ -185,8 +185,8 @@ jobs:
 
             PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             WINDOWS_FILE="$(basename "${FOUND[0]}")"
-            DEB_FILE="$(basename "$(printf '%s\n' "${FOUND[@]}" | grep '\\.deb$')")"
-            ARCH_FILE="$(basename "$(printf '%s\n' "${FOUND[@]}" | grep '\\.pkg\\.tar\\.zst$')")"
+            DEB_FILE="$(basename "$(printf '%s\n' "${FOUND[@]}" | grep '\.deb$')")"
+            ARCH_FILE="$(basename "$(printf '%s\n' "${FOUND[@]}" | grep '\.pkg\.tar\.zst$')")"
 
             WINDOWS_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$WINDOWS_FILE"
             DEB_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$DEB_FILE"
