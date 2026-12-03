@@ -16,6 +16,7 @@ jobs:
           command: |
             $ErrorActionPreference = "Stop"
             if ([string]::IsNullOrWhiteSpace($env:GITLAB_TOKEN)) { throw "GITLAB_TOKEN is not configured in CircleCI" }
+            if ([string]::IsNullOrWhiteSpace($env:CIRCLE_SHA1)) { throw "CIRCLE_SHA1 is not available" }
 
             $id = [guid]::NewGuid().ToString()
             $archive = Join-Path $env:TEMP ("zyro-source-" + $id + ".zip")
@@ -25,7 +26,7 @@ jobs:
             try {
               Write-Host "Downloading Zyro source archive from GitLab..."
               $headers = @{ "PRIVATE-TOKEN" = $env:GITLAB_TOKEN }
-              Invoke-WebRequest -UseBasicParsing -Uri "https://gitlab.com/api/v4/projects/89578198/repository/archive.zip?sha=main" -Headers $headers -OutFile $archive -TimeoutSec 600
+              Invoke-WebRequest -UseBasicParsing -Uri "https://gitlab.com/api/v4/projects/89578198/repository/archive.zip?sha=$($env:CIRCLE_SHA1)" -Headers $headers -OutFile $archive -TimeoutSec 600
               if (!(Test-Path $archive) -or (Get-Item $archive).Length -lt 1024) { throw "GitLab source archive download is empty or incomplete" }
 
               Write-Host "Source archive downloaded. Extracting..."
@@ -103,7 +104,10 @@ jobs:
 
             export GIT_ASKPASS="$ASKPASS"
             export GIT_TERMINAL_PROMPT=0
-            git clone --branch main --depth 1 https://gitlab.com/aniketbanerjee12233/zyro-client.git .
+            git init .
+            git remote add origin https://gitlab.com/aniketbanerjee12233/zyro-client.git
+            git fetch --depth 1 origin "$CIRCLE_SHA1"
+            git checkout --detach FETCH_HEAD
             rm -f "$ASKPASS"
       - run:
           name: Install Linux packaging dependencies
