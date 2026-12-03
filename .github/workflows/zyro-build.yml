@@ -118,18 +118,18 @@ jobs:
 
       - name: Upload packages and update release manifests
         env:
-          GITLAB_TOKEN: \${{ secrets.GITLAB_TOKEN }}
-          GITHUB_SHA: \${{ github.sha }}
-          GITHUB_RUN_NUMBER: \${{ github.run_number }}
-          GITHUB_RUN_ATTEMPT: \${{ github.run_attempt }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          : "\${GITLAB_TOKEN:?Add GITLAB_TOKEN in GitHub repository Actions secrets}"
+          : "${GITLAB_TOKEN:?Add GITLAB_TOKEN in GitHub repository Actions secrets}"
 
           PROJECT_ID="89578198"
           API="https://gitlab.com/api/v4"
           BUILD_SHA="$GITHUB_SHA"
-          SHORT_SHA="\${BUILD_SHA:0:8}"
+          SHORT_SHA="${BUILD_SHA:0:8}"
           TAG="build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT-$SHORT_SHA"
           PACKAGE_VERSION="$TAG"
 
@@ -137,7 +137,7 @@ jobs:
           WINDOWS=(dist/windows/*.exe)
           DEB=(dist/linux/*.deb)
           ARCH=(dist/linux/*.pkg.tar.zst)
-          if [[ \${#WINDOWS[@]} -ne 1 || \${#DEB[@]} -ne 1 || \${#ARCH[@]} -ne 1 ]]; then
+          if [[ ${#WINDOWS[@]} -ne 1 || ${#DEB[@]} -ne 1 || ${#ARCH[@]} -ne 1 ]]; then
             echo "Expected exactly one Windows installer, one Debian package, and one Arch package."
             find dist -maxdepth 3 -type f -print
             exit 1
@@ -154,14 +154,14 @@ jobs:
               --upload-file "$file" "$url"
           }
 
-          upload_package "\${WINDOWS[0]}"
-          upload_package "\${DEB[0]}"
-          upload_package "\${ARCH[0]}"
+          upload_package "${WINDOWS[0]}"
+          upload_package "${DEB[0]}"
+          upload_package "${ARCH[0]}"
 
           PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          WINDOWS_FILE="$(basename "\${WINDOWS[0]}")"
-          DEB_FILE="$(basename "\${DEB[0]}")"
-          ARCH_FILE="$(basename "\${ARCH[0]}")"
+          WINDOWS_FILE="$(basename "${WINDOWS[0]}")"
+          DEB_FILE="$(basename "${DEB[0]}")"
+          ARCH_FILE="$(basename "${ARCH[0]}")"
           BASE_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION"
 
           MANIFEST="$(jq -n \
