@@ -1,0 +1,208 @@
+name: Zyro Client CI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zyro-client-main
+  cancel-in-progress: false
+
+jobs:
+  windows-installer:
+    name: Build Windows installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows binary
+        shell: pwsh
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist\windows | Out-Null
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "Could not read package version from Cargo.toml" }
+
+          $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path -LiteralPath $isccPath)) { $isccPath = "C:\Program Files\Inno Setup 6\ISCC.exe" }
+          if (!(Test-Path -LiteralPath $isccPath)) { throw "Inno Setup compiler not found" }
+
+          & $isccPath "/DAppVersion=$version" installer\windows\zyro-client.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+          $installer = "dist\Zyro-Client-Windows-x64-Setup.exe"
+          if (!(Test-Path -LiteralPath $installer)) { throw "Windows installer was not created" }
+          Move-Item -LiteralPath $installer -Destination "dist\windows\"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: zyro-windows-x64
+          path: dist/windows/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-packages:
+    name: Build Linux packages
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libx11-dev libxkbcommon-dev \
+            libwayland-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libasound2-dev dpkg-dev zstd
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Linux binary and packages
+        run: |
+          set -euo pipefail
+          cargo build --release --locked
+          bash packaging/linux/build-packages.sh
+          mkdir -p dist/linux
+          mv dist/*.deb dist/*.pkg.tar.zst dist/linux/
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: zyro-linux-x64
+          path: |
+            dist/linux/*.deb
+            dist/linux/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-gitlab:
+    name: Publish packages and release manifests to GitLab
+    runs-on: ubuntu-24.04
+    needs:
+      - windows-installer
+      - linux-packages
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: zyro-windows-x64
+          path: dist/windows
+
+      - name: Download Linux packages
+        uses: actions/download-artifact@v4
+        with:
+          name: zyro-linux-x64
+          path: dist/linux
+
+      - name: Upload packages and update release manifests
+        env:
+          GITLAB_TOKEN: \${{ secrets.GITLAB_TOKEN }}
+          GITHUB_SHA: \${{ github.sha }}
+          GITHUB_RUN_NUMBER: \${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: \${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          : "\${GITLAB_TOKEN:?Add GITLAB_TOKEN in GitHub repository Actions secrets}"
+
+          PROJECT_ID="89578198"
+          API="https://gitlab.com/api/v4"
+          BUILD_SHA="$GITHUB_SHA"
+          SHORT_SHA="\${BUILD_SHA:0:8}"
+          TAG="build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT-$SHORT_SHA"
+          PACKAGE_VERSION="$TAG"
+
+          shopt -s nullglob
+          WINDOWS=(dist/windows/*.exe)
+          DEB=(dist/linux/*.deb)
+          ARCH=(dist/linux/*.pkg.tar.zst)
+          if [[ \${#WINDOWS[@]} -ne 1 || \${#DEB[@]} -ne 1 || \${#ARCH[@]} -ne 1 ]]; then
+            echo "Expected exactly one Windows installer, one Debian package, and one Arch package."
+            find dist -maxdepth 3 -type f -print
+            exit 1
+          fi
+
+          upload_package() {
+            local file="$1"
+            local filename
+            filename="$(basename "$file")"
+            local url="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION/$filename"
+            echo "Uploading $filename..."
+            curl --fail --silent --show-error --request PUT \
+              --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+              --upload-file "$file" "$url"
+          }
+
+          upload_package "\${WINDOWS[0]}"
+          upload_package "\${DEB[0]}"
+          upload_package "\${ARCH[0]}"
+
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          WINDOWS_FILE="$(basename "\${WINDOWS[0]}")"
+          DEB_FILE="$(basename "\${DEB[0]}")"
+          ARCH_FILE="$(basename "\${ARCH[0]}")"
+          BASE_URL="$API/projects/$PROJECT_ID/packages/generic/zyro-client/$PACKAGE_VERSION"
+
+          MANIFEST="$(jq -n \
+            --arg product "Zyro Client" \
+            --arg version "$TAG" \
+            --arg build_number "$GITHUB_RUN_NUMBER" \
+            --arg commit "$BUILD_SHA" \
+            --arg published_at "$PUBLISHED_AT" \
+            --arg windows_name "$WINDOWS_FILE" --arg windows_url "$BASE_URL/$WINDOWS_FILE" \
+            --arg deb_name "$DEB_FILE" --arg deb_url "$BASE_URL/$DEB_FILE" \
+            --arg arch_name "$ARCH_FILE" --arg arch_url "$BASE_URL/$ARCH_FILE" \
+            '{product:$product,version:$version,build_number:$build_number,commit:$commit,published_at:$published_at,files:[{platform:"windows-x64",format:"exe",filename:$windows_name,download_url:$windows_url},{platform:"linux",format:"deb",filename:$deb_name,download_url:$deb_url},{platform:"arch-linux-x64",format:"pkg.tar.zst",filename:$arch_name,download_url:$arch_url}]}')"
+
+          ARCHIVE_PATH="releases/archive/$TAG.json"
+          LATEST_PATH="releases/latest/release-info.json"
+          LATEST_ENCODED="releases%2Flatest%2Frelease-info.json"
+          LATEST_STATUS="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            "$API/projects/$PROJECT_ID/repository/files/$LATEST_ENCODED?ref=main")"
+
+          if [[ "$LATEST_STATUS" == "200" ]]; then
+            LATEST_ACTION="update"
+          elif [[ "$LATEST_STATUS" == "404" ]]; then
+            LATEST_ACTION="create"
+          else
+            echo "Could not inspect latest manifest (HTTP $LATEST_STATUS)."
+            exit 1
+          fi
+
+          PAYLOAD="$(jq -n \
+            --arg branch "main" \
+            --arg message "Publish Zyro Client $TAG [skip ci]" \
+            --arg archive_path "$ARCHIVE_PATH" \
+            --arg latest_path "$LATEST_PATH" \
+            --arg latest_action "$LATEST_ACTION" \
+            --arg manifest "$MANIFEST" \
+            '{branch:$branch,commit_message:$message,actions:[{action:"create",file_path:$archive_path,content:$manifest},{action:$latest_action,file_path:$latest_path,content:$manifest}]}')"
+
+          echo "Committing $ARCHIVE_PATH and $LATEST_PATH to GitLab main..."
+          curl --fail --silent --show-error --request POST \
+            --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$PAYLOAD" "$API/projects/$PROJECT_ID/repository/commits"
+          echo "GitLab package publication and manifests completed."
