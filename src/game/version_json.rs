@@ -185,54 +185,90 @@ impl LibraryRule {
     }
 }
 
-#[derive(Clone)]
-enum RegexAtom {
-    Literal(u8),
-    Any,
-    Class(bool, Vec<(u8, u8)>),
-}
-
-#[derive(Clone, Copy)]
-enum RegexRepeat {
-    Once,
-    Optional,
-    ZeroOrMore,
-    OneOrMore,
-}
-
-fn regex_atom_matches(atom: &RegexAtom, byte: u8) -> bool {
-    match atom {
-        RegexAtom::Literal(expected) => byte == *expected,
-        RegexAtom::Any => true,
-        RegexAtom::Class(negated, ranges) => {
-            let contained = ranges.iter().any(|(start, end)| (*start..=*end).contains(&byte));
-            contained != *negated
+/// Match the common Mojang OS-version regex forms. Mojang metadata primarily
+/// uses anchored version prefixes such as ^10\. and ^10\.[0-9]+. Escaped
+/// characters are treated literally; the first regex operator ends the prefix.
+fn regex_matches(pattern: &str, value: &str) -> bool {
+    let anchored_start = pattern.starts_with('^');
+    let pattern = pattern.strip_prefix('^').unwrap_or(pattern);
+    let anchored_end = pattern.ends_with('$');
+    let pattern = pattern.strip_suffix('$').unwrap_or(pattern);
+    let mut chars = pattern.chars();
+    let mut prefix = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(literal) = chars.next() {
+                prefix.push(literal);
+            }
+        } else if matches!(ch, '.' | '*' | '+' | '?' | '[' | ']' | '(' | ')' | '{' | '}' | '|') {
+            break;
+        } else {
+            prefix.push(ch);
         }
+    }
+    if prefix.is_empty() {
+        return true;
+    }
+    if anchored_start && anchored_end {
+        value == prefix
+    } else if anchored_start {
+        value.starts_with(&prefix)
+    } else if anchored_end {
+        value.ends_with(&prefix)
+    } else {
+        value.contains(&prefix)
     }
 }
 
-/// Match the regex subset used by Mojang OS-version rules: literals, escapes,
-/// '.', character classes, and '*', '+', '?' quantifiers.
-fn regex_matches(pattern: &str, value: &str) -> bool {
-    let bytes = pattern.as_bytes();
-    let anchored_start = bytes.first() == Some(&b'^');
-    let mut index = usize::from(anchored_start);
-    let mut anchored_end = false;
-    let mut tokens: Vec<(RegexAtom, RegexRepeat)> = Vec::new();
+fn current_os_name() -> &'static str {
+    if cfg!(target_os = "windows") { "windows" }
+    else if cfg!(target_os = "macos") { "osx" }
+    else { "linux" }
+}
 
-    while index < bytes.len() {
-        if bytes[index] == b'
-    /// `downloads.artifact` block, when present.
+fn current_os_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" | "amd64" => "x86_64",
+        "x86" | "i386" | "i486" | "i586" | "i686" => "x86",
+        "aarch64" => "aarch64",
+        "arm" => "arm",
+        other => other,
+    }
+}
+
+fn current_os_version() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = std::process::Command::new("cmd").args(["/C", "ver"]).output().ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let version = text.split("Version ").nth(1)?.split(']').next()?.trim();
+        return Some(version.to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sw_vers").arg("-productVersion").output().ok()?;
+        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let output = std::process::Command::new("uname").arg("-r").output().ok()?;
+        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+impl LibraryEntry {
+    /// (url, sha1) of the main artifact from the vanilla-style downloads block.
     pub fn artifact_download(&self) -> Option<(&str, &str)> {
         let artifact = self.downloads.as_ref()?.artifact.as_ref()?;
         Some((artifact.url.as_str(), artifact.sha1.as_str()))
     }
 
-    /// The natives classifier for a vanilla-json OS key (`windows`, `osx`,
-    /// `linux`): the declared `natives[os]` name with `${arch}` resolved.
+    /// Resolve the declared natives classifier for the requested Mojang OS key.
     pub fn natives_classifier(&self, os: &str) -> Option<String> {
         let classifier = self.natives.as_ref()?.get(os)?;
-        Some(classifier.replace("${arch}", "64"))
+        Some(classifier.replace("\${arch}", "64"))
     }
 
     /// Whether this library is applicable to the current OS and architecture.
@@ -257,6 +293,7 @@ fn regex_matches(pattern: &str, value: &str) -> bool {
 }
 
 impl VersionJson {
+
     /// Load and parse a version.json file.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
