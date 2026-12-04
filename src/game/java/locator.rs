@@ -154,10 +154,15 @@ fn push_java_home(home: &Path, out: &mut Vec<InstalledJava>) {
 /// Prefer an exact Java major; otherwise use the nearest newer major.
 /// A lower major can never satisfy the Minecraft profile requirement.
 pub fn find_compatible_java(required_major: u32) -> Option<PathBuf> {
-    let mut candidates: Vec<InstalledJava> = detect_installed_javas(None)
-        .into_iter()
-        .filter(|java| java.major >= required_major)
-        .collect();
+    // Include runtimes installed by Zyro itself, not just system Java installs.
+    let managed_runtimes = crate::util::home::launcher_home()
+        .ok()
+        .map(|home| home.join("runtimes"));
+    let mut candidates: Vec<InstalledJava> =
+        detect_installed_javas(managed_runtimes.as_deref())
+            .into_iter()
+            .filter(|java| java.major >= required_major)
+            .collect();
     candidates.sort_by_key(|java| (java.major != required_major, java.major));
     candidates.into_iter().next().map(|java| java.path)
 }
