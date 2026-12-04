@@ -38,9 +38,24 @@ pub fn open(path: &Path) -> Result<Connection> {
                 parent.display()
             )
         })?;
+        // Account rows contain OAuth bearer and refresh tokens. Restrict the
+        // containing directory to the current user on Unix-like systems.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
+                .with_context(|| format!("failed to secure {}", parent.display()))?;
+        }
     }
     let conn =
         Connection::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    // Enforce owner-only access even when the process umask is permissive.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+            .with_context(|| format!("failed to secure {}", path.display()))?;
+    }
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS accounts (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,

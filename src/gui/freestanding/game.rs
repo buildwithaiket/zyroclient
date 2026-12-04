@@ -162,10 +162,33 @@ impl App {
 
         self.spawn_job(
             move || {
-                let result = run_game_process(
-                    &game_dir, &version, &account, &settings, console, file_log, &home_dir, log,
-                    pid, stdin,
-                );
+                let mut account = account;
+                let result = (|| -> Result<i32> {
+                    if account.kind == auth::AccountKind::Mojang {
+                        let refreshed = auth::microsoft_refresh(
+                            &crate::util::net::agent(),
+                            &account.refresh_token,
+                            settings.language,
+                        )?;
+                        account.username = refreshed.username.clone();
+                        account.uuid = refreshed.uuid.clone();
+                        account.access_token = refreshed.access_token.clone();
+                        account.refresh_token = refreshed.refresh_token.clone();
+
+                        // Persist any rotated refresh token for the next launch.
+                        let mut store = crate::account::AccountStore::load(&home_dir);
+                        store.add_mojang(
+                            &refreshed.username,
+                            &refreshed.uuid,
+                            &refreshed.access_token,
+                            &refreshed.refresh_token,
+                        )?;
+                    }
+                    run_game_process(
+                        &game_dir, &version, &account, &settings, console, file_log, &home_dir, log,
+                        pid, stdin,
+                    )
+                })();
                 running.store(false, Ordering::SeqCst);
                 if let Err(e) = &result {
                     *error.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{e:#}"));

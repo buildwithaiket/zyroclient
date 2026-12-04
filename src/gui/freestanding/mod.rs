@@ -210,6 +210,7 @@ impl App {
             } else {
                 rec.access_token.clone()
             },
+            refresh_token: rec.refresh_token.clone(),
             kind: rec.kind,
         })
     }

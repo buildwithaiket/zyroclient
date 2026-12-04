@@ -66,6 +66,8 @@ pub struct Account {
     pub username: String,
     pub uuid: String,
     pub access_token: String,
+    /// Microsoft OAuth refresh token, retained for session renewal.
+    pub refresh_token: String,
     pub kind: AccountKind,
 }
 
@@ -75,6 +77,7 @@ impl Account {
     pub fn offline(username: String, uuid: String) -> Account {
         Account {
             access_token: uuid.clone(),
+            refresh_token: String::new(),
             kind: AccountKind::Offline,
             username,
             uuid,
@@ -166,6 +169,7 @@ pub fn login_elyby(username: &str, password: &str, lang: Language) -> Result<Acc
         username: profile.name,
         uuid: profile.id,
         access_token: parsed.access_token,
+        refresh_token: String::new(),
         kind: AccountKind::ElyBy,
     })
 }
@@ -319,6 +323,71 @@ pub fn microsoft_poll(
         }
     };
     login_with_ms_token(agent, &access_token, refresh_token, lang).map(Some)
+}
+
+/// Renew a Microsoft OAuth token, then rebuild the Xbox/Minecraft session.
+pub fn microsoft_refresh(
+    agent: &ureq::Agent,
+    refresh_token: &str,
+    lang: Language,
+) -> Result<MicrosoftLogin> {
+    if refresh_token.trim().is_empty() {
+        bail!("This Microsoft account has no refresh token. Sign in again from Accounts.");
+    }
+    let previous_refresh_token = refresh_token.to_string();
+    let token_response: TokenResponse = match agent
+        .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")
+        .send_form(&[
+            ("client_id", MS_CLIENT_ID),
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token),
+            ("scope", "XboxLive.signin offline_access"),
+        ])
+    {
+        Ok(response) => response
+            .into_json()
+            .context(tr(lang, "bad Microsoft refresh-token response"))?,
+        Err(ureq::Error::Status(_, response)) => {
+            let body = response.into_string().unwrap_or_default();
+            match serde_json::from_str::<TokenResponse>(&body)
+                .context(tr(lang, "failed to parse Microsoft refresh-token error"))?
+            {
+                TokenResponse::Error {
+                    error,
+                    error_description,
+                } => bail!(
+                    "Microsoft session renewal failed: {error} ({error_description}). Sign in again from Accounts."
+                ),
+                success @ TokenResponse::Success { .. } => success,
+            }
+        }
+        Err(error) => {
+            return Err(anyhow!(
+                "{}",
+                tr_fmt(lang, "Microsoft token refresh failed: {0}", &[&error.to_string()])
+            ))
+        }
+    };
+
+    let (access_token, rotated_refresh_token) = match token_response {
+        TokenResponse::Success {
+            access_token,
+            refresh_token,
+        } => (
+            access_token,
+            if refresh_token.is_empty() {
+                previous_refresh_token
+            } else {
+                refresh_token
+            },
+        ),
+        TokenResponse::Error {
+            error,
+            error_description,
+        } => bail!("Microsoft session renewal failed: {error} ({error_description})"),
+    };
+
+    login_with_ms_token(agent, &access_token, rotated_refresh_token, lang)
 }
 
 /// XBL → XSTS → Minecraft profile, from a Microsoft OAuth access token.
@@ -511,6 +580,7 @@ pub fn login_offline(username: &str, lang: Language) -> Result<Account> {
     let name = validate_username(username, lang)?.to_string();
     Ok(Account {
         access_token: String::new(),
+        refresh_token: String::new(),
         kind: AccountKind::Offline,
         uuid: offline_uuid(&name),
         username: name,

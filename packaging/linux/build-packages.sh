@@ -23,6 +23,8 @@ Terminal=false
 Categories=Game;
 DESKTOP
 mkdir -p "$STAGE/DEBIAN"
+# Calculate runtime shared-library dependencies from the actual ELF binary.
+DEPENDS="$(dpkg-shlibdeps -O "$BIN" | sed -n 's/^shlibs:Depends=//p')"
 cat > "$STAGE/DEBIAN/control" <<CONTROL
 Package: zyro-client
 Version: $VERSION
@@ -30,6 +32,7 @@ Section: games
 Priority: optional
 Architecture: amd64
 Maintainer: Zyro Client
+${DEPENDS:+Depends: $DEPENDS}
 Description: Native Minecraft launcher
 CONTROL
 dpkg-deb --root-owner-group --build "$STAGE" "$DIST/zyro-client_${VERSION}_amd64.deb"
@@ -44,11 +47,11 @@ pkgname = zyro-client
 pkgbase = zyro-client
 pkgver = ${VERSION}-1
 pkgdesc = Native Minecraft launcher
-url = https://gitlab.com/aniketbanerjee12233/zyro-client
+url = https://github.com/buildwithaiket/zyroclient
 builddate = $(date +%s)
 packager = Zyro Client
 size = $(du -sb "$ARCHROOT" | cut -f1)
 arch = x86_64
-license = AGPL-3.0
+license = custom
 PKGINFO
 tar --zstd -cf "$DIST/zyro-client-${VERSION}-1-x86_64.pkg.tar.zst" -C "$ARCHROOT" .

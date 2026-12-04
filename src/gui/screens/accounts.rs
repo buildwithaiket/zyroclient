@@ -318,7 +318,7 @@ impl App {
                         &account.username,
                         &account.uuid,
                         &account.access_token,
-                        "",
+                        &account.refresh_token,
                     ),
                     AccountKind::Offline => unreachable!(),
                 };

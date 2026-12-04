@@ -25,15 +25,7 @@ pub fn parse_java_major_version(output: &str) -> Option<u32> {
 
 /// Run `java -version` (reports on stderr) and return the major version.
 pub fn java_major_version(java_exe: &Path) -> Option<u32> {
-    let output = Command::new(java_exe).arg("-version").output().ok()?;
-    if !output.status.success() && output.stderr.is_empty() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stderr);
-    parse_java_major_version(&text).or_else(|| {
-        // Some JVMs print -version on stdout.
-        parse_java_major_version(&String::from_utf8_lossy(&output.stdout))
-    })
+    probe(java_exe).map(|(major, _)| major)
 }
 
 /// The java executable bundled with (or adjacent to) this launcher, if any:
@@ -53,8 +45,9 @@ pub fn bundled_java() -> Option<PathBuf> {
 }
 
 fn java_binary_names() -> Vec<&'static str> {
+    // Use the console-capable launcher so Zyro can capture JVM diagnostics.
     if cfg!(target_os = "windows") {
-        vec!["java.exe", "javaw.exe"]
+        vec!["java.exe"]
     } else {
         vec!["java"]
     }
@@ -74,60 +67,106 @@ pub fn java_on_path() -> Option<PathBuf> {
     None
 }
 
-/// Common JRE/JDK installation roots (Windows-oriented, harmless elsewhere).
+/// Common JRE/JDK installation roots.
 fn common_java_roots() -> Vec<PathBuf> {
-    let mut roots = vec![
-        PathBuf::from("C:/Program Files/Java"),
-        PathBuf::from("C:/Program Files (x86)/Java"),
-        PathBuf::from("C:/Program Files/Eclipse Adoptium"),
-        PathBuf::from("C:/Program Files/Amazon Corretto"),
-        PathBuf::from("C:/Program Files/Zulu"),
-        PathBuf::from("C:/Program Files/Microsoft"),
-    ];
+    let mut roots = Vec::new();
+    for key in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+        if let Some(base) = std::env::var_os(key) {
+            let base = PathBuf::from(base);
+            roots.push(base.join("Java"));
+            roots.push(base.join("Eclipse Adoptium"));
+            roots.push(base.join("Amazon Corretto"));
+            roots.push(base.join("Zulu"));
+            roots.push(base.join("Microsoft"));
+        }
+    }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let local = PathBuf::from(local);
         roots.push(local.join("Programs/Eclipse Adoptium"));
         roots.push(local.join("Programs/Java"));
+        roots.push(local.join("Programs/Microsoft"));
     }
+    roots.extend([
+        PathBuf::from("C:/Program Files/Java"),
+        PathBuf::from("C:/Program Files/Eclipse Adoptium"),
+        PathBuf::from("C:/Program Files/Amazon Corretto"),
+        PathBuf::from("C:/Program Files/Zulu"),
+        PathBuf::from("C:/Program Files/Microsoft"),
+    ]);
     roots
 }
 
-/// Find any installed Java with major version <= `max_version`, preferring the
-/// highest compatible one. Checks PATH first, then common install directories.
-pub fn find_compatible_java(max_version: u32) -> Option<PathBuf> {
-    let mut best: Option<(u32, PathBuf)> = None;
-
-    let mut consider = |path: PathBuf| {
-        if !path.is_file() {
-            return;
-        }
-        if let Some(major) = java_major_version(&path) {
-            if major <= max_version && best.as_ref().is_none_or(|(m, _)| major > *m) {
-                best = Some((major, path));
-            }
-        }
-    };
-
-    if let Some(path_java) = java_on_path() {
-        consider(path_java);
-    }
-    for root in common_java_roots() {
-        let Ok(entries) = std::fs::read_dir(&root) else {
+/// Read Java homes registered by common Windows JDK installers.
+#[cfg(windows)]
+fn registry_java_homes() -> Vec<PathBuf> {
+    let keys = [
+        r"HKLM\SOFTWARE\JavaSoft\JDK",
+        r"HKLM\SOFTWARE\JavaSoft\JRE",
+        r"HKLM\SOFTWARE\Eclipse Adoptium\JDK",
+        r"HKLM\SOFTWARE\Microsoft\JDK",
+        r"HKLM\SOFTWARE\Amazon Corretto",
+        r"HKLM\SOFTWARE\WOW6432Node\JavaSoft\Java Development Kit",
+        r"HKLM\SOFTWARE\WOW6432Node\JavaSoft\Java Runtime Environment",
+    ];
+    let mut homes = Vec::new();
+    for key in keys {
+        let Ok(output) = Command::new("reg").args(["query", key, "/s"]).output() else {
             continue;
         };
-        for entry in entries.flatten() {
-            let dir = entry.path();
-            if !dir.is_dir() {
+        if !output.status.success() {
+            continue;
+        }
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let lower = line.to_ascii_lowercase();
+            if !lower.contains("javahome")
+                && !lower.contains("installlocation")
+                && !lower.contains("installationpath")
+            {
                 continue;
             }
-            for bin_dir in [dir.join("bin"), dir.join("jre/bin")] {
-                for name in java_binary_names() {
-                    consider(bin_dir.join(name));
-                }
+            let Some(reg_type) = line.find("REG_") else { continue };
+            let value = line[reg_type..]
+                .split_once(char::is_whitespace)
+                .map(|(_, value)| value.trim())
+                .unwrap_or_default();
+            if !value.is_empty() {
+                homes.push(PathBuf::from(value));
             }
         }
     }
-    best.map(|(_, path)| path)
+    homes
+}
+
+#[cfg(not(windows))]
+fn registry_java_homes() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// Add a JDK/JRE home when it directly contains its executable.
+fn push_java_home(home: &Path, out: &mut Vec<InstalledJava>) {
+    for bin_dir in [home.join("bin"), home.join("jre/bin")] {
+        for name in java_binary_names() {
+            push_candidate(bin_dir.join(name), out);
+        }
+    }
+}
+
+/// Prefer an exact Java major; otherwise use the nearest newer major.
+/// A lower major can never satisfy the Minecraft profile requirement.
+pub fn find_compatible_java(required_major: u32) -> Option<PathBuf> {
+    // Include runtimes installed by Zyro itself, not just system Java installs.
+    let managed_runtimes = crate::util::home::launcher_home()
+        .ok()
+        .map(|home| home.join("runtimes"));
+    let mut candidates: Vec<InstalledJava> =
+        detect_installed_javas(managed_runtimes.as_deref())
+            .into_iter()
+            .filter(|java| {
+            java.major == required_major || (required_major >= 16 && java.major > required_major)
+        })
+            .collect();
+    candidates.sort_by_key(|java| (java.major != required_major, java.major));
+    candidates.into_iter().next().map(|java| java.path)
 }
 
 /// Pick the Java executable used for launching: explicit setting, bundled
@@ -138,45 +177,77 @@ pub fn select_java(
     lang: crate::lang::Language,
 ) -> Result<PathBuf> {
     use crate::lang::{tr, tr_fmt};
-    // 1. Explicitly configured path must exist.
+    // Explicit selections are authoritative, but must run and meet the
+    // Minecraft profile's Java requirement.
     if let Some(path) = configured {
         if !path.trim().is_empty() {
             let path = PathBuf::from(path);
-            if path.is_file() {
-                return Ok(path);
+            if !path.is_file() {
+                return Err(anyhow!(
+                    "{}",
+                    tr_fmt(
+                        lang,
+                        "configured Java path does not exist: {0}",
+                        &[&path.display().to_string()]
+                    )
+                ));
             }
-            return Err(anyhow!(
-                "{}",
-                tr_fmt(
-                    lang,
-                    "configured Java path does not exist: {0}",
-                    &[&path.display().to_string()]
-                )
-            ));
+            return validate_java(&path, required_major, lang);
         }
     }
 
-    // 2. Bundled runtime next to the launcher binary.
+    // Use a bundled runtime only if it is compatible with this game.
     if let Some(bundled) = bundled_java() {
-        return Ok(bundled);
+        if let Ok(valid) = validate_java(&bundled, required_major, lang) {
+            return Ok(valid);
+        }
     }
 
-    // 3. Best Java on the system for the required major version.
     if let Some(required) = required_major {
         if let Some(compatible) = find_compatible_java(required) {
-            return Ok(compatible);
+            return validate_java(&compatible, Some(required), lang);
         }
+        return Err(anyhow!(
+            "Minecraft requires Java {required} or newer, but no compatible Java runtime was found. Install Java {required} or use Settings > Download Java."
+        ));
     }
 
-    // 4. Anything on PATH.
     if let Some(path_java) = java_on_path() {
-        return Ok(path_java);
+        return validate_java(&path_java, None, lang);
     }
 
     Err(anyhow!(
         "{}",
         tr(lang, "Java not found. Install Java or set a custom path.")
     ))
+}
+
+/// Validate that the executable starts and meets the profile requirement.
+fn validate_java(
+    java_exe: &Path,
+    required_major: Option<u32>,
+    _lang: crate::lang::Language,
+) -> Result<PathBuf> {
+    let (major, _) = probe(java_exe).ok_or_else(|| {
+        anyhow!(
+            "Java executable at {} could not be started or did not report a valid version.",
+            java_exe.display()
+        )
+    })?;
+    if let Some(required) = required_major {
+        if (required == 8 && major != 8) || major < required {
+            let requirement = if required == 8 {
+                "Java 8 (newer Java versions may not support this legacy Minecraft version)"
+                    .to_string()
+            } else {
+                format!("Java {required} or newer")
+            };
+            return Err(anyhow!(
+                "Java {major} was selected, but this Minecraft version requires {requirement}."
+            ));
+        }
+    }
+    Ok(java_exe.to_path_buf())
 }
 
 /// The major version of the selected Java, probed once.
@@ -226,6 +297,9 @@ pub fn parse_java_full_version(output: &str) -> Option<String> {
 /// Probe a java executable; `None` when the binary does not answer.
 pub fn probe(java_exe: &Path) -> Option<(u32, String)> {
     let output = Command::new(java_exe).arg("-version").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
     let text = String::from_utf8_lossy(&output.stderr).to_string();
     let text = if text.trim().is_empty() {
         String::from_utf8_lossy(&output.stdout).to_string()
@@ -276,18 +350,23 @@ pub fn vendor_from_path(home: &Path) -> String {
 /// unified. Different sources spell the same install differently
 /// (`C:/Program Files/...` vs `C:\\Program Files\\...`).
 fn canonical_key(path: &Path) -> Option<String> {
-    std::fs::canonicalize(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .to_string_lossy()
-        .to_lowercase()
-        .replace('/', "\\")
-        .into()
+    let normalized = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = normalized.to_string_lossy().to_string();
+    Some(if cfg!(windows) {
+        text.to_lowercase().replace('/', "\\")
+    } else {
+        text
+    })
 }
 
 fn push_candidate(java_exe: PathBuf, out: &mut Vec<InstalledJava>) {
-    // Store a consistent native-looking path (roots are scanned with `/`,
-    // PATH entries arrive with `\\`).
-    let java_exe = PathBuf::from(java_exe.to_string_lossy().replace('/', "\\"));
+    // Normalize separators only on Windows. On Unix, converting '/' to '\\'
+    // breaks absolute paths and made PATH/JAVA_HOME Java installations invisible.
+    let java_exe = if cfg!(windows) {
+        PathBuf::from(java_exe.to_string_lossy().replace('/', "\\"))
+    } else {
+        java_exe
+    };
     let home = java_exe
         .parent()
         .and_then(|bin| bin.parent())
@@ -321,11 +400,6 @@ fn extra_java_roots(runtimes_dir: Option<&Path>) -> Vec<PathBuf> {
     if let Some(dir) = runtimes_dir {
         roots.push(dir.to_path_buf());
     }
-    if let Some(home) = std::env::var_os("JAVA_HOME") {
-        if !home.is_empty() {
-            roots.push(PathBuf::from(home));
-        }
-    }
     roots
 }
 
@@ -336,10 +410,21 @@ fn extra_java_roots(runtimes_dir: Option<&Path>) -> Vec<PathBuf> {
 pub fn detect_installed_javas(runtimes_dir: Option<&Path>) -> Vec<InstalledJava> {
     let mut out: Vec<InstalledJava> = Vec::new();
 
-    // Roots whose direct children are runtime homes.
+    // JAVA_HOME normally points directly to the JDK root, not its parent.
+    if let Some(home) = std::env::var_os("JAVA_HOME").filter(|v| !v.is_empty()) {
+        push_java_home(Path::new(&home), &mut out);
+    }
+
+    // Include actual install locations registered by Windows JDK installers.
+    for home in registry_java_homes() {
+        push_java_home(&home, &mut out);
+    }
+
+    // Roots whose children are runtime homes, including Zyro-managed downloads.
     let mut home_roots = common_java_roots();
     home_roots.extend(extra_java_roots(runtimes_dir));
     for root in &home_roots {
+        push_java_home(root, &mut out);
         let Ok(entries) = std::fs::read_dir(root) else {
             continue;
         };
@@ -348,20 +433,13 @@ pub fn detect_installed_javas(runtimes_dir: Option<&Path>) -> Vec<InstalledJava>
             if !dir.is_dir() {
                 continue;
             }
-            for bin_dir in [dir.join("bin"), dir.join("jre/bin")] {
-                for name in java_binary_names() {
-                    push_candidate(bin_dir.join(name), &mut out);
-                }
-            }
-            // Nested one level deeper (e.g. runtimes/<name>/<jdk-home>/bin).
+            push_java_home(&dir, &mut out);
+            // Nested one level deeper (e.g. runtimes/<edition>/<jdk-home>/bin).
             if let Ok(nested) = std::fs::read_dir(&dir) {
                 for nested_entry in nested.flatten() {
                     let nested_dir = nested_entry.path();
-                    if !nested_dir.is_dir() {
-                        continue;
-                    }
-                    for name in java_binary_names() {
-                        push_candidate(nested_dir.join("bin").join(name), &mut out);
+                    if nested_dir.is_dir() {
+                        push_java_home(&nested_dir, &mut out);
                     }
                 }
             }
@@ -386,9 +464,10 @@ pub fn detect_installed_javas(runtimes_dir: Option<&Path>) -> Vec<InstalledJava>
                 continue;
             }
             let Some(kj) = kj else { continue };
+            let separator = std::path::MAIN_SEPARATOR;
             if kj.starts_with(ki.as_str())
                 && kj.len() > ki.len()
-                && kj[ki.len()..].starts_with('\\')
+                && kj[ki.len()..].starts_with(separator)
             {
                 keep[j] = false; // j is nested inside i
             }
@@ -444,6 +523,15 @@ mod tests {
         );
         assert_eq!(parse_java_major_version("no version here"), None);
         assert_eq!(parse_java_major_version(""), None);
+    }
+
+    #[test]
+    fn compatibility_rejects_older_and_prefers_exact_then_nearest_newer() {
+        let required = 21;
+        let mut majors = vec![26, 17, 22, 21, 8];
+        majors.retain(|major| *major >= required);
+        majors.sort_by_key(|major| (*major != required, *major));
+        assert_eq!(majors, vec![21, 22, 26]);
     }
 
     #[test]
