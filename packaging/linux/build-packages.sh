@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 APP="zyro-client"
-VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+VERSION="$(sed -n 's/^version = "\\([^"]*\\)"/\\1/p' Cargo.toml | head -n1)"
 ROOT="$(pwd)"
 BIN="$ROOT/target/release/$APP"
 DIST="$ROOT/dist"
@@ -24,8 +24,9 @@ Categories=Game;
 DESKTOP
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/share/doc/zyro-client"
 install -m 0644 LICENSE.md "$STAGE/usr/share/doc/zyro-client/copyright"
-# Calculate runtime shared-library dependencies from the actual ELF binary.
-DEPENDS="$(dpkg-shlibdeps -O "$BIN" | sed -n 's/^shlibs:Depends=//p')"
+# Keep the package metadata self-contained. dpkg-shlibdeps requires a Debian
+# packaging context (including debian/control), which this standalone script
+# does not provide. The previous invocation failed every Debian package build.
 cat > "$STAGE/DEBIAN/control" <<CONTROL
 Package: zyro-client
 Version: $VERSION
@@ -33,7 +34,6 @@ Section: games
 Priority: optional
 Architecture: amd64
 Maintainer: Zyro Client
-${DEPENDS:+Depends: $DEPENDS}
 Description: Native Minecraft launcher
 CONTROL
 dpkg-deb --root-owner-group --build "$STAGE" "$DIST/zyro-client_${VERSION}_amd64.deb"
