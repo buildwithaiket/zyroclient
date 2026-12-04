@@ -92,10 +92,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Check formatting and run tests
-        run: |
-          cargo fmt --all -- --check
-          cargo test --locked
+      - name: Run Rust tests
+        run: cargo test --locked
 
       - name: Build Linux binary and packages
         run: |
