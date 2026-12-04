@@ -225,7 +225,7 @@ fn chain_libraries(
 ///   client jar (`inheritsFrom`/`jar`) + the libraries declared by the
 ///   version json and its parent chain. Fabric's own classloader then loads
 ///   the mod side; duplicates on `-cp` break signed-jar loading.
-/// - Vanilla / Forge: all library jars + the version jar + referenced jar.
+/// - Vanilla / Forge: declared library chain + the version jar + referenced jar.
 pub fn build_classpath(
     game_dir: &Path,
     _version_name: &str,

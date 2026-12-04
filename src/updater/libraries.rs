@@ -237,7 +237,10 @@ pub fn ensure_version_libraries(
         .map(|json| {
             json.libraries
                 .iter()
-                .filter(|library| library.is_allowed_on_current_os())
+                .filter(|library| {
+                    library.is_allowed_on_current_os()
+                        && coordinate_to_path(&libs_dir, &library.name).is_some()
+                })
                 .count()
         })
         .sum();
