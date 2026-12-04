@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 APP="zyro-client"
-VERSION="$(sed -n 's/^version = "\\([^"]*\\)"/\\1/p' Cargo.toml | head -n1)"
+VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
 ROOT="$(pwd)"
 BIN="$ROOT/target/release/$APP"
 DIST="$ROOT/dist"
