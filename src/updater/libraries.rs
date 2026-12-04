@@ -154,7 +154,9 @@ pub(super) fn download_library_entry(
     let has_main_artifact = lib
         .downloads
         .as_ref()
-        .is_none_or(|downloads| downloads.artifact.is_some());
+        .is_none_or(|downloads| {
+            downloads.artifact.is_some() || !lib.url.is_empty() || !lib.sha1.is_empty()
+        });
     if has_main_artifact {
         if let Some(dest) = coordinate_to_path(libs_dir, &lib.name) {
             let url = library_download_url(lib);
@@ -231,10 +233,21 @@ pub fn ensure_version_libraries(
 
     let libs_dir = game_dir.join("libraries");
     let natives = natives_os();
-    let total: usize = jsons.iter().map(|j| j.libraries.len()).sum();
+    let total: usize = jsons
+        .iter()
+        .map(|json| {
+            json.libraries
+                .iter()
+                .filter(|library| library.is_allowed_on_current_os())
+                .count()
+        })
+        .sum();
     let mut done = 0usize;
     for version_json in &jsons {
         for lib in &version_json.libraries {
+            if !lib.is_allowed_on_current_os() {
+                continue;
+            }
             done += 1;
             // Malformed coordinates cannot map to a maven path; classpath
             // assembly skips them the same way.

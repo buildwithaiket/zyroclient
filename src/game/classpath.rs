@@ -209,7 +209,7 @@ fn chain_libraries(
     let mut jars = Vec::new();
     for json in &jsons {
         for lib in &json.libraries {
-            if seen.insert(lib.name.clone()) {
+            if lib.is_allowed_on_current_os() && seen.insert(lib.name.clone()) {
                 if let Some(jar) = maven_coordinate_to_path(libraries_dir, &lib.name) {
                     jars.push(jar);
                 }
@@ -258,7 +258,9 @@ pub fn build_classpath(
         entries.extend(chain_libraries(game_dir, version_json, &libraries_dir));
         deduplicate_artifacts(&mut entries, &libraries_dir);
     } else {
-        entries.extend(collect_jars(&libraries_dir));
+        // Use this version's declared library chain, not stale jars left by
+        // unrelated game versions or modloaders in the shared libraries dir.
+        entries.extend(chain_libraries(game_dir, version_json, &libraries_dir));
         if let Some(referenced) = version_json.jar_reference() {
             let ref_jar = game_dir
                 .join("versions")
