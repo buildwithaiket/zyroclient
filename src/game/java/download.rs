@@ -269,20 +269,25 @@ fn microsoft_latest_url(major: u32, os: &str, arch: &str) -> Result<String> {
     ))
 }
 
-/// Find the windows package link inside an Adoptium release entry.
-fn temurin_download_url(release: &Value) -> Option<String> {
+/// Find a package link inside an Adoptium release entry for an explicit platform.
+fn temurin_download_url_for(release: &Value, os: &str, arch: &str) -> Option<String> {
     release
         .get("binaries")?
         .as_array()?
         .iter()
         .find(|b| {
             b.get("image_type").and_then(Value::as_str) == Some("jdk")
-                && b.get("os").and_then(Value::as_str) == Some(os_token())
-                && b.get("architecture").and_then(Value::as_str) == Some(arch_token())
+                && b.get("os").and_then(Value::as_str) == Some(os)
+                && b.get("architecture").and_then(Value::as_str) == Some(arch)
         })?
         .pointer("/package/link")?
         .as_str()
         .map(str::to_string)
+}
+
+/// Find the Adoptium package for the platform this build targets.
+fn temurin_download_url(release: &Value) -> Option<String> {
+    temurin_download_url_for(release, os_token(), arch_token())
 }
 
 /// Find the Zulu package URL matching a `21.0.5` version token.
@@ -679,7 +684,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            temurin_download_url(&release).as_deref(),
+            temurin_download_url_for(&release, "windows", "x64").as_deref(),
             Some("https://example.com/win.zip")
         );
     }
