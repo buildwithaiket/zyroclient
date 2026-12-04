@@ -268,7 +268,7 @@ impl LibraryEntry {
     /// Resolve the declared natives classifier for the requested Mojang OS key.
     pub fn natives_classifier(&self, os: &str) -> Option<String> {
         let classifier = self.natives.as_ref()?.get(os)?;
-        Some(classifier.replace("\${arch}", "64"))
+        Some(classifier.replace("${arch}", "64"))
     }
 
     /// Whether this library is applicable to the current OS and architecture.
