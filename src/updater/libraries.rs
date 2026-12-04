@@ -329,6 +329,7 @@ mod tests {
                 classifiers: BTreeMap::new(),
             }),
             natives: None,
+            rules: Vec::new(),
         };
         assert_eq!(
             library_download_url(&with_artifact),
@@ -341,6 +342,7 @@ mod tests {
             sha1: String::new(),
             downloads: None,
             natives: None,
+            rules: Vec::new(),
         };
         assert_eq!(
             library_download_url(&with_repo),
@@ -353,6 +355,7 @@ mod tests {
             sha1: String::new(),
             downloads: None,
             natives: None,
+            rules: Vec::new(),
         };
         assert_eq!(
             library_download_url(&bare),
@@ -389,6 +392,7 @@ mod tests {
             sha1: String::new(),
             downloads: None,
             natives: None,
+            rules: Vec::new(),
         };
         let coordinate =
             universal_fallback_coordinate(&forge.name).expect("legacy forge must have a fallback");

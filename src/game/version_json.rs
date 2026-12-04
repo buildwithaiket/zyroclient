@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -229,6 +230,11 @@ fn current_os_name() -> &'static str {
 }
 
 fn current_os_version() -> Option<String> {
+    static VERSION: OnceLock<Option<String>> = OnceLock::new();
+    VERSION.get_or_init(detect_current_os_version).clone()
+}
+
+fn detect_current_os_version() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
         let output = Command::new("cmd").args(["/C", "ver"]).output().ok()?;
