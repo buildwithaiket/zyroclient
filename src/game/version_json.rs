@@ -350,8 +350,8 @@ mod tests {
         let entry: LibraryEntry = serde_json::from_str(r#"{
             "name": "org.example:platform-lib:1.0",
             "rules": [
-                {"action": "allow"},
-                {"action": "disallow", "os": {"name": "windows"}},
+                {"action": "allow", "os": {"name": "windows"}},
+                {"action": "disallow", "os": {"name": "windows", "arch": "x86"}},
                 {"action": "allow", "os": {"name": "windows", "arch": "x86_64", "version": "^10\\."}}
             ]
         }"#).unwrap();
