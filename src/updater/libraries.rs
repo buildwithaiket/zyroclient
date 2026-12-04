@@ -207,10 +207,9 @@ pub(super) fn download_library_entry(
 /// was added without libraries (Fabric/Quilt profiles, hand-copied dirs)
 /// still starts instead of failing with "could not find the game".
 ///
-/// Best effort by design: a library whose repository is unreachable or
-/// that does not exist on it (HTTP 404) is reported through `progress`
-/// and skipped instead of aborting the launch — the classpath assembly
-/// skips jars that are still missing.
+/// Platform-inapplicable entries are filtered using Mojang's ordered OS rules.
+/// Every applicable artifact must be available before launch; a failed download
+/// returns a named error instead of producing a later opaque JVM crash.
 pub fn ensure_version_libraries(
     agent: &ureq::Agent,
     game_dir: &Path,
