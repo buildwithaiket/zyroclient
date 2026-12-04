@@ -161,7 +161,9 @@ pub fn find_compatible_java(required_major: u32) -> Option<PathBuf> {
     let mut candidates: Vec<InstalledJava> =
         detect_installed_javas(managed_runtimes.as_deref())
             .into_iter()
-            .filter(|java| java.major >= required_major)
+            .filter(|java| {
+            java.major == required_major || (required_major >= 16 && java.major > required_major)
+        })
             .collect();
     candidates.sort_by_key(|java| (java.major != required_major, java.major));
     candidates.into_iter().next().map(|java| java.path)
@@ -233,9 +235,15 @@ fn validate_java(
         )
     })?;
     if let Some(required) = required_major {
-        if major < required {
+        if (required == 8 && major != 8) || major < required {
+            let requirement = if required == 8 {
+                "Java 8 (newer Java versions may not support this legacy Minecraft version)"
+                    .to_string()
+            } else {
+                format!("Java {required} or newer")
+            };
             return Err(anyhow!(
-                "Java {major} was selected, but this Minecraft version requires Java {required} or newer."
+                "Java {major} was selected, but this Minecraft version requires {requirement}."
             ));
         }
     }

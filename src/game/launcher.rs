@@ -147,6 +147,27 @@ pub struct LaunchPlan {
     pub working_dir: PathBuf,
 }
 
+/// Infer the Java baseline for legacy Minecraft versions whose version
+/// metadata predates the `javaVersion` field. Loader version IDs often embed
+/// the vanilla version after a hyphen, so locate the first `1.x.y` segment.
+fn inferred_java_major(version_name: &str) -> u32 {
+    let Some(version) = version_name.split('-').find(|part| part.starts_with("1.")) else {
+        return 21;
+    };
+    let mut parts = version.split('.');
+    let Some(minor) = parts.nth(1).and_then(|part| part.parse::<u32>().ok()) else {
+        return 21;
+    };
+    let patch = parts.next().and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
+    match minor {
+        0..=16 => 8,
+        17 => 16,
+        18..=19 => 17,
+        20 if patch < 5 => 17,
+        _ => 21,
+    }
+}
+
 /// Required Java major of the parent chain (`inheritsFrom`/`jar`), best
 /// effort: the first parent json that declares `javaVersion.majorVersion`.
 fn parent_required_java_major(game_dir: &Path, version_json: &VersionJson) -> Option<u32> {
@@ -197,7 +218,7 @@ pub fn build_launch_plan(
         // Modloader profiles carry no javaVersion of their own; the
         // requirement comes from the vanilla version they build upon.
         .or_else(|| parent_required_java_major(game_dir, version_json))
-        .unwrap_or(21);
+        .unwrap_or_else(|| inferred_java_major(version_name));
 
     let java = locator::select_java(custom_java_path, Some(required_major), lang)?;
     let java_major = locator::selected_java_major(&java, lang)?;
@@ -371,6 +392,18 @@ pub fn run_plan(plan: LaunchPlan, on_line: LineHandler) -> Result<i32> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn infers_legacy_minecraft_java_baselines() {
+        assert_eq!(inferred_java_major("1.12.2"), 8);
+        assert_eq!(inferred_java_major("1.16.5"), 8);
+        assert_eq!(inferred_java_major("1.17.1"), 16);
+        assert_eq!(inferred_java_major("1.18.2"), 17);
+        assert_eq!(inferred_java_major("1.20.1"), 17);
+        assert_eq!(inferred_java_major("1.20.5"), 21);
+        assert_eq!(inferred_java_major("fabric-loader-0.16.9-1.20.1"), 17);
+        assert_eq!(inferred_java_major("fabric-loader-0.16.9-1.21.1"), 21);
+    }
+
     use super::*;
 
     #[test]
