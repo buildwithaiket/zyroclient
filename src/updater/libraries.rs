@@ -148,44 +148,52 @@ pub(super) fn download_library_entry(
     lang: Language,
     progress: &mut dyn FnMut(&str, Option<f32>),
 ) -> Result<()> {
-    if let Some(dest) = coordinate_to_path(libs_dir, &lib.name) {
-        let url = library_download_url(lib);
-        let sha1 = match lib.artifact_download() {
-            Some((_, sha1)) if !sha1.is_empty() => sha1.to_string(),
-            _ => lib.sha1.clone(),
-        };
-        // Old Forge jsons point at a jar the Maven does not publish (only
-        // the `-universal` artifact exists); retry the universal artifact
-        // before giving up. Its checksum is not declared anywhere, so the
-        // download is kept unverified (empty sha1).
-        if let Err(err) = fetch_to_file(agent, &url, &dest, &sha1, progress, lang) {
-            let fallback = universal_fallback_coordinate(&lib.name).and_then(|coordinate| {
-                Some((
-                    coordinate_to_path(libs_dir, &coordinate)?,
-                    coordinate_download_url(lib, &coordinate),
-                ))
-            });
-            match fallback {
-                Some((universal_dest, universal_url)) => {
-                    fetch_to_file(agent, &universal_url, &universal_dest, "", progress, lang)
-                        .with_context(|| format!("universal fallback for {0}", lib.name))?;
+    // Some older vanilla entries contain only OS-specific classifiers and no
+    // main artifact. Trying to fetch the unclassified coordinate first would
+    // 404 and prevent the required native jar from being downloaded.
+    let has_main_artifact = lib
+        .downloads
+        .as_ref()
+        .is_none_or(|downloads| downloads.artifact.is_some());
+    if has_main_artifact {
+        if let Some(dest) = coordinate_to_path(libs_dir, &lib.name) {
+            let url = library_download_url(lib);
+            let sha1 = match lib.artifact_download() {
+                Some((_, sha1)) if !sha1.is_empty() => sha1.to_string(),
+                _ => lib.sha1.clone(),
+            };
+            // Old Forge jsons point at a jar the Maven does not publish (only
+            // the `-universal` artifact exists); retry the universal artifact.
+            if let Err(err) = fetch_to_file(agent, &url, &dest, &sha1, progress, lang) {
+                let fallback = universal_fallback_coordinate(&lib.name).and_then(|coordinate| {
+                    Some((
+                        coordinate_to_path(libs_dir, &coordinate)?,
+                        coordinate_download_url(lib, &coordinate),
+                    ))
+                });
+                match fallback {
+                    Some((universal_dest, universal_url)) => {
+                        fetch_to_file(agent, &universal_url, &universal_dest, "", progress, lang)
+                            .with_context(|| format!("universal fallback for {0}", lib.name))?;
+                    }
+                    None => return Err(err),
                 }
-                None => return Err(err),
             }
         }
     }
+
     if let Some(classifier) = lib.natives_classifier(natives_key) {
         let coordinate = format!("{}:{}", lib.name, classifier);
         if let Some(dest) = coordinate_to_path(libs_dir, &coordinate) {
-            if let Some((url, sha1)) = lib
+            let artifact = lib
                 .downloads
                 .as_ref()
-                .and_then(|d| d.classifiers.get(&classifier))
-                .map(|a| (a.url.as_str(), a.sha1.as_str()))
+                .and_then(|downloads| downloads.classifiers.get(&classifier));
+            let (url, sha1) = artifact
+                .map(|artifact| (artifact.url.clone(), artifact.sha1.clone()))
                 .filter(|(url, _)| !url.is_empty())
-            {
-                fetch_to_file(agent, url, &dest, sha1, progress, lang)?;
-            }
+                .unwrap_or_else(|| (coordinate_download_url(lib, &coordinate), String::new()));
+            fetch_to_file(agent, &url, &dest, &sha1, progress, lang)?;
         }
     }
     Ok(())
@@ -233,19 +241,12 @@ pub fn ensure_version_libraries(
             if coordinate_to_path(&libs_dir, &lib.name).is_none() {
                 continue;
             }
-            // One missing/unreachable library must not block the launch:
-            // log it and keep going with the rest.
-            if let Err(err) = download_library_entry(agent, &libs_dir, lib, natives, lang, progress)
-            {
-                progress(
-                    &tr_fmt(
-                        lang,
-                        "skipping library {0}: {1}",
-                        &[&lib.name, &format!("{err:#}")],
-                    ),
-                    None,
-                );
-            }
+            // A declared library is part of the launch classpath. Fail here
+            // with the artifact name instead of causing an opaque JVM crash.
+            download_library_entry(agent, &libs_dir, lib, natives, lang, progress)
+                .with_context(|| {
+                    tr_fmt(lang, "failed to prepare required library {0}", &[&lib.name])
+                })?;
             progress(
                 &tr_fmt(
                     lang,
