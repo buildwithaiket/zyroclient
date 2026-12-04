@@ -117,6 +117,10 @@ pub struct LibraryEntry {
     /// placeholders (`{"windows": "natives-windows-${arch}"}`).
     #[serde(default)]
     pub natives: Option<BTreeMap<String, String>>,
+
+    /// Mojang's ordered allow/disallow rules for platform-specific libraries.
+    #[serde(default)]
+    pub rules: Vec<LibraryRule>,
 }
 
 /// Vanilla `downloads` block of a library entry.
@@ -138,6 +142,87 @@ pub struct LibraryArtifact {
     pub sha1: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct LibraryRule {
+    pub action: String,
+    #[serde(default)]
+    pub os: Option<LibraryOsRule>,
+    #[serde(default)]
+    pub features: BTreeMap<String, bool>,
+}
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryOsRule {
+    #[serde(default)] pub name: Option<String>,
+    #[serde(default)] pub arch: Option<String>,
+    #[serde(default)] pub version: Option<String>,
+}
+impl LibraryRule {
+    fn matches(&self, os: &str, arch: &str, version: Option<&str>, features: &BTreeMap<String, bool>) -> bool {
+        if let Some(rule_os) = &self.os {
+            if rule_os.name.as_deref().is_some_and(|name| name != os)
+                || rule_os.arch.as_deref().is_some_and(|wanted| wanted != arch) { return false; }
+            if let Some(pattern) = rule_os.version.as_deref() {
+                if !version.is_some_and(|value| regex_matches(pattern, value)) { return false; }
+            }
+        }
+        self.features.iter().all(|(key, expected)| features.get(key).copied().unwrap_or(false) == *expected)
+    }
+}
+fn regex_matches(pattern: &str, value: &str) -> bool {
+    let anchored_start = pattern.starts_with('^');
+    let pattern = pattern.strip_prefix('^').unwrap_or(pattern);
+    let anchored_end = pattern.ends_with('$');
+    let pattern = pattern.strip_suffix('$').unwrap_or(pattern);
+    let mut chars = pattern.chars();
+    let mut prefix = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(literal) = chars.next() { prefix.push(literal); }
+        } else if matches!(ch, '.' | '*' | '+' | '?' | '[' | ']' | '(' | ')' | '{' | '}' | '|') {
+            break;
+        } else { prefix.push(ch); }
+    }
+    if prefix.is_empty() { return true; }
+    if anchored_start && anchored_end { value == prefix }
+    else if anchored_start { value.starts_with(&prefix) }
+    else if anchored_end { value.ends_with(&prefix) }
+    else { value.contains(&prefix) }
+}
+fn current_os_name() -> &'static str {
+    if cfg!(target_os = "windows") { "windows" }
+    else if cfg!(target_os = "macos") { "osx" }
+    else { "linux" }
+}
+fn current_os_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" | "amd64" => "x86_64",
+        "x86" | "i386" | "i486" | "i586" | "i686" => "x86",
+        "aarch64" => "aarch64",
+        "arm" => "arm",
+        other => other,
+    }
+}
+fn current_os_version() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = std::process::Command::new("cmd").args(["/C", "ver"]).output().ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        return Some(text.split("Version ").nth(1)?.split(']').next()?.trim().to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sw_vers").arg("-productVersion").output().ok()?;
+        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let output = std::process::Command::new("uname").arg("-r").output().ok()?;
+        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
+    }
+    #[allow(unreachable_code)] None
+}
+
 impl LibraryEntry {
     /// `(url, sha1)` of the main artifact from the vanilla-style
     /// `downloads.artifact` block, when present.
@@ -151,6 +236,19 @@ impl LibraryEntry {
     pub fn natives_classifier(&self, os: &str) -> Option<String> {
         let classifier = self.natives.as_ref()?.get(os)?;
         Some(classifier.replace("${arch}", "64"))
+    }
+
+    pub fn is_allowed_on_current_os(&self) -> bool {
+        self.is_allowed_for(current_os_name(), current_os_arch(), current_os_version().as_deref(), &BTreeMap::new())
+    }
+    fn is_allowed_for(&self, os: &str, arch: &str, version: Option<&str>, features: &BTreeMap<String, bool>) -> bool {
+        let mut allowed = self.rules.is_empty();
+        for rule in &self.rules {
+            if rule.matches(os, arch, version, features) {
+                match rule.action.as_str() { "allow" => allowed = true, "disallow" => allowed = false, _ => {} }
+            }
+        }
+        allowed
     }
 }
 
@@ -245,6 +343,45 @@ pub fn maven_coordinate_to_path(
 mod tests {
     use super::*;
     use std::fs;
+
+
+    #[test]
+    fn library_rules_filter_platforms_and_preserve_order() {
+        let entry: LibraryEntry = serde_json::from_str(r#"{
+            "name": "org.example:platform-lib:1.0",
+            "rules": [
+                {"action": "allow", "os": {"name": "windows"}},
+                {"action": "disallow", "os": {"name": "windows", "arch": "x86"}},
+                {"action": "allow", "os": {"name": "windows", "arch": "x86_64", "version": "^10\\."}}
+            ]
+        }"#).unwrap();
+        assert!(entry.is_allowed_for("windows", "x86_64", Some("10.0.22631"), &BTreeMap::new()));
+        assert!(!entry.is_allowed_for("windows", "x86", Some("10.0.22631"), &BTreeMap::new()));
+        assert!(!entry.is_allowed_for("linux", "x86_64", Some("6.8.0"), &BTreeMap::new()));
+    }
+    #[test]
+    fn library_rules_default_to_disallowed_and_match_version_patterns() {
+        let entry: LibraryEntry = serde_json::from_str(r#"{
+            "name": "org.example:windows-only:1.0",
+            "rules": [{"action": "allow", "os": {"name": "windows", "version": "^10\\.[0-9]+"}}]
+        }"#).unwrap();
+        assert!(entry.is_allowed_for("windows", "x86_64", Some("10.0.22631"), &BTreeMap::new()));
+        assert!(!entry.is_allowed_for("windows", "x86_64", Some("11.0"), &BTreeMap::new()));
+        assert!(!entry.is_allowed_for("linux", "x86_64", Some("6.8.0"), &BTreeMap::new()));
+    }
+    #[test]
+    fn library_rules_match_feature_flags_as_disabled_by_default() {
+        let entry: LibraryEntry = serde_json::from_str(r#"{
+            "name": "org.example:feature-lib:1.0",
+            "rules": [{"action": "allow", "features": {"is_demo_user": false}}]
+        }"#).unwrap();
+        assert!(entry.is_allowed_for("linux", "x86_64", Some("6.8"), &BTreeMap::new()));
+        let required_true: LibraryEntry = serde_json::from_str(r#"{
+            "name": "org.example:feature-lib:1.0",
+            "rules": [{"action": "allow", "features": {"has_custom_resolution": true}}]
+        }"#).unwrap();
+        assert!(!required_true.is_allowed_for("linux", "x86_64", Some("6.8"), &BTreeMap::new()));
+    }
 
     #[test]
     fn parses_vanilla_style_json() {

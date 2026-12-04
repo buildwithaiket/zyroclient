@@ -269,20 +269,25 @@ fn microsoft_latest_url(major: u32, os: &str, arch: &str) -> Result<String> {
     ))
 }
 
-/// Find the windows package link inside an Adoptium release entry.
-fn temurin_download_url(release: &Value) -> Option<String> {
+/// Find a package link inside an Adoptium release entry for an explicit platform.
+fn temurin_download_url_for(release: &Value, os: &str, arch: &str) -> Option<String> {
     release
         .get("binaries")?
         .as_array()?
         .iter()
         .find(|b| {
             b.get("image_type").and_then(Value::as_str) == Some("jdk")
-                && b.get("os").and_then(Value::as_str) == Some(os_token())
-                && b.get("architecture").and_then(Value::as_str) == Some(arch_token())
+                && b.get("os").and_then(Value::as_str) == Some(os)
+                && b.get("architecture").and_then(Value::as_str) == Some(arch)
         })?
         .pointer("/package/link")?
         .as_str()
         .map(str::to_string)
+}
+
+/// Find the Adoptium package for the platform this build targets.
+fn temurin_download_url(release: &Value) -> Option<String> {
+    temurin_download_url_for(release, os_token(), arch_token())
 }
 
 /// Find the Zulu package URL matching a `21.0.5` version token.
@@ -451,7 +456,7 @@ fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
 /// Find `bin/java[.exe]` anywhere under `dir` (JDK zips nest a top folder).
 fn find_java_exe(dir: &Path) -> Option<PathBuf> {
     let names: &[&str] = if cfg!(target_os = "windows") {
-        &["java.exe", "javaw.exe"]
+        &["java.exe"]
     } else {
         &["java"]
     };
@@ -490,7 +495,14 @@ pub fn install_runtime(
 ) -> Result<PathBuf> {
     let dest = runtime_dest(runtimes_dir, edition_id, sub);
     if let Some(java) = find_java_exe(&dest) {
-        return Ok(java);
+        if crate::game::java::locator::probe(&java)
+            .is_some_and(|(found_major, _)| found_major == major)
+        {
+            return Ok(java);
+        }
+        std::fs::remove_dir_all(&dest).with_context(|| {
+            format!("failed to remove invalid Java runtime at {}", dest.display())
+        })?;
     }
 
     let url = resolve_url(agent, lang, edition_id, major, sub)?;
@@ -519,19 +531,58 @@ pub fn install_runtime(
         ));
     }
     progress(&format!("{} — unpack", label), Some(0.97));
-    std::fs::create_dir_all(&dest)?;
-    extract_zip(&bytes, &dest)?;
-    progress(&format!("{} — unpack", label), Some(1.0));
+    std::fs::create_dir_all(runtimes_dir)?;
+    let staging = runtimes_dir.join(format!(
+        ".{}-installing",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("java-runtime")
+    ));
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging)?;
+    }
 
-    find_java_exe(&dest).ok_or_else(|| {
-        anyhow!(
-            "no bin/java found in the {} {} archive",
-            find_edition(edition_id)
-                .map(|e| e.label)
-                .unwrap_or(edition_id),
-            sub
-        )
-    })
+    let install_result = (|| -> Result<PathBuf> {
+        std::fs::create_dir_all(&staging)?;
+        extract_zip(&bytes, &staging)?;
+        let java = find_java_exe(&staging).ok_or_else(|| {
+            anyhow!(
+                "no bin/java found in the {} {} archive",
+                find_edition(edition_id)
+                    .map(|e| e.label)
+                    .unwrap_or(edition_id),
+                sub
+            )
+        })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let permissions = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&java, permissions)
+                .with_context(|| format!("failed to make Java executable: {}", java.display()))?;
+        }
+        let (found_major, found_version) =
+            crate::game::java::locator::probe(&java).ok_or_else(|| {
+                anyhow!("downloaded Java executable could not run: {}", java.display())
+            })?;
+        if found_major != major {
+            return Err(anyhow!(
+                "downloaded Java reports {found_version} (major {found_major}), but Java {major} was requested"
+            ));
+        }
+        let relative = java.strip_prefix(&staging)?.to_path_buf();
+        if dest.exists() {
+            std::fs::remove_dir_all(&dest)?;
+        }
+        std::fs::rename(&staging, &dest)
+            .with_context(|| format!("failed to finalize Java runtime at {}", dest.display()))?;
+        Ok(dest.join(relative))
+    })();
+
+    if install_result.is_err() && staging.exists() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    let java = install_result?;
+    progress(&format!("{} — unpack", label), Some(1.0));
+    Ok(java)
 }
 
 #[cfg(test)]
@@ -633,7 +684,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            temurin_download_url(&release).as_deref(),
+            temurin_download_url_for(&release, "windows", "x64").as_deref(),
             Some("https://example.com/win.zip")
         );
     }

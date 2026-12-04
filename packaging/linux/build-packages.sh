@@ -22,7 +22,11 @@ Icon=zyro-client
 Terminal=false
 Categories=Game;
 DESKTOP
-mkdir -p "$STAGE/DEBIAN"
+mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/share/doc/zyro-client"
+install -m 0644 LICENSE.md "$STAGE/usr/share/doc/zyro-client/copyright"
+# Keep the package metadata self-contained. dpkg-shlibdeps requires a Debian
+# packaging context (including debian/control), which this standalone script
+# does not provide. The previous invocation failed every Debian package build.
 cat > "$STAGE/DEBIAN/control" <<CONTROL
 Package: zyro-client
 Version: $VERSION
@@ -39,16 +43,18 @@ mkdir -p "$ARCHROOT/usr/bin" "$ARCHROOT/usr/share/applications" "$ARCHROOT/usr/s
 install -m 0755 "$BIN" "$ARCHROOT/usr/bin/$APP"
 install -m 0644 resources/app-icon.png "$ARCHROOT/usr/share/icons/hicolor/256x256/apps/zyro-client.png"
 install -m 0644 "$STAGE/usr/share/applications/zyro-client.desktop" "$ARCHROOT/usr/share/applications/zyro-client.desktop"
+mkdir -p "$ARCHROOT/usr/share/licenses/zyro-client"
+install -m 0644 LICENSE.md "$ARCHROOT/usr/share/licenses/zyro-client/LICENSE.md"
 cat > "$ARCHROOT/.PKGINFO" <<PKGINFO
 pkgname = zyro-client
 pkgbase = zyro-client
 pkgver = ${VERSION}-1
 pkgdesc = Native Minecraft launcher
-url = https://gitlab.com/aniketbanerjee12233/zyro-client
+url = https://github.com/buildwithaiket/zyroclient
 builddate = $(date +%s)
 packager = Zyro Client
 size = $(du -sb "$ARCHROOT" | cut -f1)
 arch = x86_64
-license = AGPL-3.0
+license = custom
 PKGINFO
 tar --zstd -cf "$DIST/zyro-client-${VERSION}-1-x86_64.pkg.tar.zst" -C "$ARCHROOT" .
