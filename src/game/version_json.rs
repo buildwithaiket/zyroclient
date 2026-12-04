@@ -142,7 +142,6 @@ pub struct LibraryArtifact {
     pub sha1: String,
 }
 
-
 /// One Mojang library allow/disallow rule. Rules are evaluated in order; the
 /// last matching rule determines whether the library is applicable.
 #[derive(Debug, Clone, Deserialize)]
@@ -185,94 +184,28 @@ impl LibraryRule {
     }
 }
 
-/// Match the common Mojang OS-version regex forms. Mojang metadata primarily
-/// uses anchored version prefixes such as ^10\. and ^10\.[0-9]+. Escaped
-/// characters are treated literally; the first regex operator ends the prefix.
+/// Match the anchored literal-prefix patterns used by Mojang OS metadata
+/// (for example ^10\\. and ^10\\.[0-9]+).
 fn regex_matches(pattern: &str, value: &str) -> bool {
     let anchored_start = pattern.starts_with('^');
     let pattern = pattern.strip_prefix('^').unwrap_or(pattern);
-    let anchored_end = pattern.ends_with('$');
-    let pattern = pattern.strip_suffix('$').unwrap_or(pattern);
-    let mut chars = pattern.chars();
-    let mut prefix = String::new();
-    while let Some(ch) = chars.next() {
-        if ch == '\\' {
-            if let Some(literal) = chars.next() {
-                prefix.push(literal);
-            }
-        } else if matches!(ch, '.' | '*' | '+' | '?' | '[' | ']' | '(' | ')' | '{' | '}' | '|') {
-            break;
-        } else {
-            prefix.push(ch);
-        }
-    }
-    if prefix.is_empty() {
-        return true;
-    }
-    if anchored_start && anchored_end {
-        value == prefix
-    } else if anchored_start {
-        value.starts_with(&prefix)
-    } else if anchored_end {
-        value.ends_with(&prefix)
-    } else {
-        value.contains(&prefix)
-    }
-}
-
-fn current_os_name() -> &'static str {
-    if cfg!(target_os = "windows") { "windows" }
-    else if cfg!(target_os = "macos") { "osx" }
-    else { "linux" }
-}
-
-fn current_os_arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" | "amd64" => "x86_64",
-        "x86" | "i386" | "i486" | "i586" | "i686" => "x86",
-        "aarch64" => "aarch64",
-        "arm" => "arm",
-        other => other,
-    }
-}
-
-fn current_os_version() -> Option<String> {
-    #[cfg(target_os = "windows")]
-    {
-        let output = std::process::Command::new("cmd").args(["/C", "ver"]).output().ok()?;
-        let text = String::from_utf8_lossy(&output.stdout);
-        let version = text.split("Version ").nth(1)?.split(']').next()?.trim();
-        return Some(version.to_string());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let output = std::process::Command::new("sw_vers").arg("-productVersion").output().ok()?;
-        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let output = std::process::Command::new("uname").arg("-r").output().ok()?;
-        return Some(String::from_utf8_lossy(&output.stdout).trim().to_string());
-    }
-    #[allow(unreachable_code)]
-    None
-}
-
+    let anchored_end = pattern.ends_with('
 impl LibraryEntry {
-    /// (url, sha1) of the main artifact from the vanilla-style downloads block.
+    /// `(url, sha1)` of the main artifact from the vanilla-style
+    /// `downloads.artifact` block, when present.
     pub fn artifact_download(&self) -> Option<(&str, &str)> {
         let artifact = self.downloads.as_ref()?.artifact.as_ref()?;
         Some((artifact.url.as_str(), artifact.sha1.as_str()))
     }
 
-    /// Resolve the declared natives classifier for the requested Mojang OS key.
+    /// The natives classifier for a vanilla-json OS key (`windows`, `osx`,
+    /// `linux`): the declared `natives[os]` name with `${arch}` resolved.
     pub fn natives_classifier(&self, os: &str) -> Option<String> {
         let classifier = self.natives.as_ref()?.get(os)?;
         Some(classifier.replace("${arch}", "64"))
     }
 
-    /// Whether this library is applicable to the current OS and architecture.
-    /// Mojang rules are ordered: the last matching rule wins; no rules means allow.
+    /// Whether this library applies to the current operating system.
     pub fn is_allowed_on_current_os(&self) -> bool {
         self.is_allowed_for(current_os_name(), current_os_arch(), current_os_version().as_deref(), &BTreeMap::new())
     }
@@ -293,7 +226,6 @@ impl LibraryEntry {
 }
 
 impl VersionJson {
-
     /// Load and parse a version.json file.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
@@ -570,94 +502,286 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
     }
 }
- && index + 1 == bytes.len() {
-            anchored_end = true;
-            index += 1;
-            break;
-        }
-        let atom = match bytes[index] {
-            b'\\' if index + 1 < bytes.len() => {
-                index += 1;
-                let literal = bytes[index];
-                index += 1;
-                RegexAtom::Literal(literal)
-            }
-            b'.' => {
-                index += 1;
-                RegexAtom::Any
-            }
-            b'[' => {
-                index += 1;
-                let negated = index < bytes.len() && bytes[index] == b'^';
-                if negated { index += 1; }
-                let mut ranges = Vec::new();
-                while index < bytes.len() && bytes[index] != b']' {
-                    let start = if bytes[index] == b'\\' && index + 1 < bytes.len() {
-                        index += 1;
-                        bytes[index]
-                    } else { bytes[index] };
-                    index += 1;
-                    if index + 1 < bytes.len() && bytes[index] == b'-' && bytes[index + 1] != b']' {
-                        index += 1;
-                        let end = bytes[index];
-                        index += 1;
-                        ranges.push((start, end));
-                    } else {
-                        ranges.push((start, start));
-                    }
-                }
-                if index >= bytes.len() || ranges.is_empty() { return false; }
-                index += 1;
-                RegexAtom::Class(negated, ranges)
-            }
-            byte => {
-                index += 1;
-                RegexAtom::Literal(byte)
-            }
-        };
-        let repeat = if index < bytes.len() {
-            match bytes[index] {
-                b'*' => { index += 1; RegexRepeat::ZeroOrMore }
-                b'+' => { index += 1; RegexRepeat::OneOrMore }
-                b'?' => { index += 1; RegexRepeat::Optional }
-                _ => RegexRepeat::Once,
-            }
-        } else { RegexRepeat::Once };
-        tokens.push((atom, repeat));
+);
+    let pattern = pattern.strip_suffix('
+impl LibraryEntry {
+    /// `(url, sha1)` of the main artifact from the vanilla-style
+    /// `downloads.artifact` block, when present.
+    pub fn artifact_download(&self) -> Option<(&str, &str)> {
+        let artifact = self.downloads.as_ref()?.artifact.as_ref()?;
+        Some((artifact.url.as_str(), artifact.sha1.as_str()))
     }
 
-    let text = value.as_bytes();
-    let starts: Vec<usize> = if anchored_start { vec![0] } else { (0..=text.len()).collect() };
-    for start in starts {
-        let mut positions = vec![start];
-        for (atom, repeat) in &tokens {
-            let mut next = std::collections::BTreeSet::new();
-            for position in positions {
-                let first_matches = position < text.len() && regex_atom_matches(atom, text[position]);
-                match repeat {
-                    RegexRepeat::Once => { if first_matches { next.insert(position + 1); } }
-                    RegexRepeat::Optional => {
-                        next.insert(position);
-                        if first_matches { next.insert(position + 1); }
-                    }
-                    RegexRepeat::ZeroOrMore | RegexRepeat::OneOrMore => {
-                        let mut cursor = position;
-                        if matches!(*repeat, RegexRepeat::ZeroOrMore) { next.insert(cursor); }
-                        while cursor < text.len() && regex_atom_matches(atom, text[cursor]) {
-                            cursor += 1;
-                            next.insert(cursor);
-                        }
-                    }
-                }
-            }
-            positions = next.into_iter().collect();
-            if positions.is_empty() { break; }
-        }
-        if positions.iter().any(|position| !anchored_end || *position == text.len()) {
-            return true;
+    /// The natives classifier for a vanilla-json OS key (`windows`, `osx`,
+    /// `linux`): the declared `natives[os]` name with `${arch}` resolved.
+    pub fn natives_classifier(&self, os: &str) -> Option<String> {
+        let classifier = self.natives.as_ref()?.get(os)?;
+        Some(classifier.replace("${arch}", "64"))
+    }
+}
+
+impl VersionJson {
+    /// Load and parse a version.json file.
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read {}", path.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("failed to parse {}", path.display()))
+    }
+
+    /// The main class: from the JSON, else the vanilla fallback.
+    pub fn main_class(&self) -> &str {
+        self.main_class
+            .as_deref()
+            .unwrap_or("net.minecraft.client.main.Main")
+    }
+
+    /// The asset index id: `assetIndex.id`, else `assets`, else the version name.
+    pub fn asset_index_id<'a>(&'a self, version_name: &'a str) -> &'a str {
+        if let Some(idx) = &self.asset_index {
+            &idx.id
+        } else if let Some(assets) = &self.assets {
+            assets
+        } else {
+            version_name
         }
     }
-    false
+
+    /// Required Java major version, if declared.
+    pub fn required_java_major(&self) -> Option<u32> {
+        self.java_version.as_ref().and_then(|j| j.major_version)
+    }
+
+    /// Whether the version references LWJGL 3 (affects classpath conflicts).
+    pub fn uses_lwjgl3(&self) -> bool {
+        self.libraries.iter().any(|lib| {
+            lib.name.starts_with("org.lwjgl:lwjgl-glfw")
+                || lib.name.starts_with("org.lwjgl:lwjgl:3.")
+        })
+    }
+
+    /// Resolve the `jar` reference (vanilla version the modloader builds upon).
+    pub fn jar_reference(&self) -> Option<&str> {
+        self.jar.as_deref()
+    }
+
+    /// The parent version this json builds upon: `inheritsFrom` when
+    /// declared, else the `jar` reference.
+    pub fn parent_id(&self) -> Option<&str> {
+        self.inherits_from
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.jar.as_deref())
+    }
+}
+
+/// Resolve a Maven coordinate (`group:artifact:version[:classifier]`) to a
+/// jar path under the libraries directory.
+pub fn maven_coordinate_to_path(
+    libraries_dir: &Path,
+    coordinate: &str,
+) -> Option<std::path::PathBuf> {
+    let parts: Vec<&str> = coordinate.split(':').collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    let group_path = parts[0].replace('.', "/");
+    let artifact = parts[1];
+    let version = parts[2];
+    let mut file_name = format!("{artifact}-{version}");
+    if let Some(classifier) = parts.get(3) {
+        if !classifier.is_empty() {
+            file_name.push('-');
+            file_name.push_str(classifier);
+        }
+    }
+    file_name.push_str(".jar");
+    let path = libraries_dir
+        .join(group_path)
+        .join(artifact)
+        .join(version)
+        .join(file_name);
+    if path.is_file() {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn parses_vanilla_style_json() {
+        let tmp = std::env::temp_dir().join(format!("rl-json-vanilla-{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        let path = tmp.join("1.20.1.json");
+        fs::write(
+            &path,
+            r#"{
+                "id": "1.20.1",
+                "mainClass": "net.minecraft.client.main.Main",
+                "assets": "5",
+                "javaVersion": {"component": "java-runtime-gamma", "majorVersion": 17},
+                "libraries": [{"name": "com.google.gson:gson:2.10.1"}]
+            }"#,
+        )
+        .unwrap();
+
+        let json = VersionJson::load(&path).unwrap();
+        assert_eq!(json.main_class(), "net.minecraft.client.main.Main");
+        assert_eq!(json.asset_index_id("1.20.1"), "5");
+        assert_eq!(json.required_java_major(), Some(17));
+        assert!(!json.uses_lwjgl3());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn parses_fabric_style_json_with_asset_index_object() {
+        let tmp = std::env::temp_dir().join(format!("rl-json-fabric-{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        let path = tmp.join("fabric.json");
+        fs::write(
+            &path,
+            r#"{
+                "id": "fabric-1.20.1",
+                "inheritsFrom": "1.20.1",
+                "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+                "jar": "1.20.1",
+                "assetIndex": {"id": "5", "totalSize": 100, "url": "https://example"},
+                "javaVersion": {"majorVersion": 17},
+                "libraries": [
+                    {"name": "net.fabricmc:fabric-loader:0.15.0",
+                     "url": "https://maven.fabricmc.net/"},
+                    {"name": "org.lwjgl:lwjgl-glfw:3.3.2"}
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        let json = VersionJson::load(&path).unwrap();
+        assert_eq!(
+            json.main_class(),
+            "net.fabricmc.loader.impl.launch.knot.KnotClient"
+        );
+        assert_eq!(json.jar_reference(), Some("1.20.1"));
+        assert_eq!(json.parent_id(), Some("1.20.1"));
+        assert_eq!(json.asset_index_id("fabric-1.20.1"), "5");
+        assert_eq!(json.required_java_major(), Some(17));
+        assert!(json.uses_lwjgl3());
+        assert_eq!(json.libraries[0].url, "https://maven.fabricmc.net/");
+        assert_eq!(json.libraries[1].url, "");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn vanilla_library_artifact_downloads_parse() {
+        let json: VersionJson = serde_json::from_str(
+            r#"{"libraries": [{"name": "com.google.gson:gson:2.10.1",
+                "downloads": {"artifact": {
+                    "url": "https://libraries.minecraft.net/com/google/gson/gson/2.10.1/gson-2.10.1.jar",
+                    "sha1": "abc123"}}}]}"#,
+        )
+        .unwrap();
+        let lib = &json.libraries[0];
+        assert_eq!(
+            lib.artifact_download(),
+            Some((
+                "https://libraries.minecraft.net/com/google/gson/gson/2.10.1/gson-2.10.1.jar",
+                "abc123"
+            ))
+        );
+        assert_eq!(lib.url, "");
+        let bare: VersionJson =
+            serde_json::from_str(r#"{"libraries": [{"name": "a:b:1"}]}"#).unwrap();
+        assert_eq!(bare.libraries[0].artifact_download(), None);
+    }
+
+    #[test]
+    fn vanilla_natives_classifiers_parse() {
+        let json: VersionJson = serde_json::from_str(
+            r#"{"libraries": [{"name": "tv.twitch:twitch-external-platform:4.5",
+                "natives": {"windows": "natives-windows-${arch}"},
+                "downloads": {"classifiers": {
+                    "natives-windows-64": {
+                        "url": "https://libraries.minecraft.net/tw/natives-windows-64.jar",
+                        "sha1": "cafe"}}}}]}"#,
+        )
+        .unwrap();
+        let lib = &json.libraries[0];
+        assert_eq!(
+            lib.natives_classifier("windows").as_deref(),
+            Some("natives-windows-64")
+        );
+        assert_eq!(lib.natives_classifier("linux"), None);
+        let classifier = lib
+            .downloads
+            .as_ref()
+            .unwrap()
+            .classifiers
+            .get("natives-windows-64")
+            .unwrap();
+        assert_eq!(classifier.sha1, "cafe");
+    }
+
+    #[test]
+    fn main_class_falls_back_to_vanilla() {
+        let json: VersionJson = serde_json::from_str("{}").unwrap();
+        assert_eq!(json.main_class(), "net.minecraft.client.main.Main");
+        assert_eq!(json.asset_index_id("1.7.10"), "1.7.10");
+        assert_eq!(json.required_java_major(), None);
+    }
+
+    #[test]
+    fn maven_coordinates_resolve_to_existing_jars() {
+        let tmp = std::env::temp_dir().join(format!("rl-maven-{}", std::process::id()));
+        let libs = tmp.join("libraries");
+        let jar = libs.join("net/fabricmc/fabric-loader/0.15.0/fabric-loader-0.15.0.jar");
+        fs::create_dir_all(jar.parent().unwrap()).unwrap();
+        fs::write(&jar, b"PK").unwrap();
+
+        assert_eq!(
+            maven_coordinate_to_path(&libs, "net.fabricmc:fabric-loader:0.15.0"),
+            Some(jar)
+        );
+        assert_eq!(
+            maven_coordinate_to_path(&libs, "net.fabricmc:fabric-loader:9.9.9"),
+            None
+        );
+        assert_eq!(maven_coordinate_to_path(&libs, "not-a-coordinate"), None);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
+).unwrap_or(pattern);
+    let mut chars = pattern.chars();
+    let mut prefix = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(literal) = chars.next() {
+                prefix.push(literal);
+            }
+        } else if matches!(ch, '.' | '*' | '+' | '?' | '[' | ']' | '(' | ')' | '{' | '}' | '|') {
+            break;
+        } else {
+            prefix.push(ch);
+        }
+    }
+    if prefix.is_empty() {
+        return true;
+    }
+    if anchored_start && anchored_end {
+        value == prefix
+    } else if anchored_start {
+        value.starts_with(&prefix)
+    } else if anchored_end {
+        value.ends_with(&prefix)
+    } else {
+        value.contains(&prefix)
+    }
 }
 
 fn current_os_name() -> &'static str {
@@ -697,6 +821,7 @@ fn current_os_version() -> Option<String> {
     #[allow(unreachable_code)]
     None
 }
+
 
 impl LibraryEntry {
     /// `(url, sha1)` of the main artifact from the vanilla-style
