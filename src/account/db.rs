@@ -38,9 +38,25 @@ pub fn open(path: &Path) -> Result<Connection> {
                 parent.display()
             )
         })?;
+        // The database contains live Microsoft/Ely.by session tokens. Keep
+        // the containing directory private so SQLite sidecar files inherit
+        // a private boundary as well.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
+                .with_context(|| format!("failed to secure {}", parent.display()))?;
+        }
     }
     let conn =
         Connection::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    // Restrict the token database to the current user on Unix-like systems.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+            .with_context(|| format!("failed to secure {}", path.display()))?;
+    }
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS accounts (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,6 +121,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("rustlauncher.db");
         let conn = open(&path).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+        }
         conn.execute(
             "INSERT INTO accounts(kind, username, uuid) VALUES ('offline', 'T', 'u')",
             [],
