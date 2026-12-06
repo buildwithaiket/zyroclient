@@ -116,6 +116,10 @@ impl eframe::App for App {
                     format!("{}  {}", icons::SETTINGS, tr(lang, "Settings")),
                 ),
                 (
+                    Screen::Credits,
+                    format!("{}  Credits", icons::ARTICLE),
+                ),
+                (
                     Screen::Diagnostics,
                     format!("{}  {}", icons::BUILD, tr(lang, "Diagnostics")),
                 ),
@@ -171,6 +175,7 @@ impl eframe::App for App {
             Screen::Modrinth => self.ui_content(ui, ContentPlatform::Modrinth),
             Screen::News => self.ui_news(ui),
             Screen::Settings => self.ui_settings(ui),
+            Screen::Credits => self.ui_credits(ui),
             Screen::Diagnostics => self.ui_diagnostics(ui),
         });
     }
