@@ -768,6 +768,7 @@ pub enum Screen {
     Modrinth,
     News,
     Settings,
+    Credits,
     Diagnostics,
 }
 
