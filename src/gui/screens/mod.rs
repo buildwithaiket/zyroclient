@@ -4,6 +4,7 @@
 //! `impl App` blocks.
 
 mod accounts;
+mod credits;
 mod diagnostics;
 mod general;
 mod instances;
