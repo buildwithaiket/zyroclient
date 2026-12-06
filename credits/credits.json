@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "Zyro Client",
+    "repository": "https://github.com/buildwithaiket/zyroclient"
+  },
+  "contributors": [
+    {
+      "id": "aniket-banerjee",
+      "name": "Aniket Banerjee",
+      "roles": [
+        "Project Creator",
+        "Developer"
+      ],
+      "contributions": [
+        "Project creation and development"
+      ],
+      "links": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/buildwithaiket"
+        }
+      ],
+      "sort_order": 1
+    }
+  ]
+}
