@@ -1,9 +1,9 @@
  <p align="center">
-  <img src="https://gitlab.com/aniketbanerjee12233/zyro-client-website/-/raw/main/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
+  <img src="[https://zyro-client.pages.dev/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
 </p>
 
 <p align="center">
-  <img src="https://gitlab.com/aniketbanerjee12233/zyro-client-website/-/raw/main/assets/brand/banner-16x9.jpg" alt="Zyro Client banner" width="100%">
+  <img src="https://zyro-client.pages.dev/assets/brand/banner-16x9.jpg" alt="Zyro Client banner" width="100%">
 </p>
 
 # Zyro Client
