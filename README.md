@@ -1,9 +1,5 @@
 <p align="center">
-  <img src="https://zyro-client.pages.dev/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
-</p>
-
-<p align="center">
-  <img src="https://zyro-client.pages.dev/assets/brand/banner-16x9.jpg" alt="Zyro Client banner" width="100%">
+  <img src="https://zyro-client.pages.dev/assets/brand/banner-original-size.png" alt="Zyro Client - Built for speed. Made to play." width="100%">
 </p>
 
 # Zyro Client
