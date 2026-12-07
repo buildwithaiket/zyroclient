@@ -1,5 +1,5 @@
  <p align="center">
-  <img src="[https://zyro-client.pages.dev/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
+  <img src="https://zyro-client.pages.dev/assets/brand/logo-full-lockup-transparent.png" alt="Zyro Client logo" width="360">
 </p>
 
 <p align="center">
