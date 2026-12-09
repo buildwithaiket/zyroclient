@@ -19,6 +19,7 @@ concurrency:
 jobs:
   windows-installer:
     name: Build Windows installer
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
     runs-on: windows-latest
     steps:
       - name: Checkout source
@@ -75,6 +76,7 @@ jobs:
 
   linux-packages:
     name: Build Debian and Arch packages
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout source
@@ -114,6 +116,7 @@ jobs:
 
   linux-appimage:
     name: Build portable Linux AppImage
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout source
@@ -191,6 +194,7 @@ jobs:
 
   discord-distribution:
     name: Distribute builds to Discord
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     needs:
       - windows-installer
