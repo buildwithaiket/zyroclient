@@ -198,7 +198,7 @@ jobs:
       - windows-installer
       - linux-packages
       - linux-appimage
-    if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/experimental') && github.event_name != 'pull_request' }}
+    if: ${{ github.ref == 'refs/heads/experimental' && github.event_name != 'pull_request' }}
     steps:
       - name: Check Discord webhook configuration
         id: webhook
@@ -240,7 +240,7 @@ jobs:
           failed=0
           for file in "${files[@]}"; do
             filename="$(basename "$file")"
-            payload="$(jq -n --arg filename "$filename" --arg branch "$GITHUB_REF_NAME" --arg sha "$short_sha" --arg run "$GITHUB_RUN_NUMBER" '{content: ("Zyro Client build | File: " + $filename + " | Branch: " + $branch + " | Commit: " + $sha + " | Build: #" + $run)}')"
+            payload="$(jq -n --arg filename "$filename" --arg branch "$GITHUB_REF_NAME" --arg sha "$short_sha" --arg run "$GITHUB_RUN_NUMBER" '{content: ("Zyro Client experimental build | File: " + $filename + " | Branch: " + $branch + " | Commit: " + $sha + " | Build: #" + $run)}')"
             response_file="$(mktemp)"
             http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' --retry 3 --retry-all-errors --form "payload_json=$payload" --form "files[0]=@$file;filename=$filename" "$DISCORD_WEBHOOK_URL" || true)"
 
